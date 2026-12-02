@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Volume Master</string>
-    <string name="accessibility_service_label">Volume Master Auto Senyap App</string>
-    <string name="accessibility_service_description">Mengesan aplikasi yang sedang dibuka untuk menyenyapkan saluran Media secara automatik dan memulihkan kelantangan Media selepas keluar. Tiada kandungan skrin dibaca atau disimpan.</string>
 </resources>

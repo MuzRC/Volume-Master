@@ -45,7 +45,6 @@ data class AppPermissionStatus(
     val isNotificationGranted: Boolean = true,
     val isInstallPermissionGranted: Boolean = false,
     val isBatteryOptimizationIgnored: Boolean = false,
-    val isAccessibilityEnabled: Boolean = false,
     val requiresNotificationPermission: Boolean = false
 ) {
     val requiredGrantedCount: Int
