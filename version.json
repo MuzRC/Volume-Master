@@ -1,12 +1,12 @@
 {
-  "versionCode": 38,
-  "versionName": "1.0.38",
-  "latestVersion": "1.0.38",
-  "fileName": "VolumeMaster-v1.0.38-signed.apk",
-  "apkUrl": "https://github.com/MuzRC/Volume-Master/releases/download/v1.0.38/VolumeMaster-v1.0.38-signed.apk",
-  "downloadUrl": "https://github.com/MuzRC/Volume-Master/releases/download/v1.0.38/VolumeMaster-v1.0.38-signed.apk",
-  "size": 1133963,
-  "sha256": "8bf99106e1fe2e04067fbb4e96c41bb64e19f245ee66248d4688b2a4a9099ff7",
-  "releaseNotes": "- Add files via upload\n- chore: kemaskini version.json ke v1.0.36 (build 36) [skip ci]",
+  "versionCode": 40,
+  "versionName": "1.0.40",
+  "latestVersion": "1.0.40",
+  "fileName": "VolumeMaster-v1.0.40-signed.apk",
+  "apkUrl": "https://github.com/MuzRC/Volume-Master/releases/download/v1.0.40/VolumeMaster-v1.0.40-signed.apk",
+  "downloadUrl": "https://github.com/MuzRC/Volume-Master/releases/download/v1.0.40/VolumeMaster-v1.0.40-signed.apk",
+  "size": 1289667,
+  "sha256": "64e55a967e9e593d6fe2f207a6526868420736eaa7711759a1496581c49f9d12",
+  "releaseNotes": "- Add files via upload\n- chore: kemaskini version.json ke v1.0.38 (build 38) [skip ci]",
   "updatedAt": "2026-12-02"
 }
