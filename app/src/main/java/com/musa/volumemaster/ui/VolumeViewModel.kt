@@ -2,33 +2,50 @@ package com.musa.volumemaster.ui
 
 import android.app.Application
 import android.os.SystemClock
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.musa.volumemaster.data.PermissionHelper
 import com.musa.volumemaster.data.PresetConfig
 import com.musa.volumemaster.data.PresetType
 import com.musa.volumemaster.data.RingerModeType
 import com.musa.volumemaster.data.StreamCategory
 import com.musa.volumemaster.data.StreamVolumeState
 import com.musa.volumemaster.data.VolumeRepository
+import com.musa.volumemaster.updater.ApkInstaller
+import com.musa.volumemaster.updater.ApkUpdateService
+import com.musa.volumemaster.updater.AppPermissionStatus
+import com.musa.volumemaster.updater.UpdateChecker
+import com.musa.volumemaster.updater.UpdateReleaseInfo
+import com.musa.volumemaster.updater.UpdateState
+import com.musa.volumemaster.updater.UpdateStateHolder
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.File
 
 data class VolumeUiState(
     val streamStates: List<StreamVolumeState> = emptyList(),
     val currentRingerMode: RingerModeType = RingerModeType.NORMAL,
     val isDndGranted: Boolean = true,
+    val permissionStatus: AppPermissionStatus = AppPermissionStatus(),
     val presetConfig: PresetConfig = PresetConfig(),
     val activePresetType: PresetType? = null,
     val userMessage: String? = null,
-    val activeTab: Int = 0 // 0: Saluran Audio, 1: Profil Bunyi
+    val activeTab: Int = 0 // 0: Saluran Audio, 1: Profil Bunyi, 2: Tetapan
 )
 
 class VolumeViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val repository = VolumeRepository(application.applicationContext)
+    private val appContext = application.applicationContext
+    private val repository = VolumeRepository(appContext)
     private val _uiState = MutableStateFlow(VolumeUiState())
     val uiState: StateFlow<VolumeUiState> = _uiState.asStateFlow()
+
+    val updateState: StateFlow<UpdateState> = UpdateStateHolder.state
 
     private var lastPresetAppliedAtMs: Long = 0L
 
@@ -39,15 +56,26 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
     fun loadInitialData() {
         val streams = repository.getAllStreamStates()
         val ringer = repository.getCurrentRingerMode()
-        val isDnd = repository.isDndAccessGranted()
+        val permissions = PermissionHelper.getStatus(appContext)
         val config = repository.loadPresetConfig()
 
         _uiState.update {
             it.copy(
                 streamStates = streams,
                 currentRingerMode = ringer,
-                isDndGranted = isDnd,
+                isDndGranted = permissions.isDndGranted,
+                permissionStatus = permissions,
                 presetConfig = config
+            )
+        }
+    }
+
+    fun refreshPermissionStatus() {
+        val permissions = PermissionHelper.getStatus(appContext)
+        _uiState.update {
+            it.copy(
+                isDndGranted = permissions.isDndGranted,
+                permissionStatus = permissions
             )
         }
     }
@@ -70,6 +98,7 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
                 streamStates = streams,
                 currentRingerMode = ringer,
                 isDndGranted = isDnd,
+                permissionStatus = state.permissionStatus.copy(isDndGranted = isDnd),
                 activePresetType = nextPreset
             )
         }
@@ -152,7 +181,6 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
         lastPresetAppliedAtMs = SystemClock.elapsedRealtime()
         var allSucceeded = true
 
-        // Laraskan mod deringan dahulu sebelum ubah saluran supaya tidak disekat mod Senyap/Getar
         if (presetType == PresetType.SILENT && setting.otherPercent == 0) {
             if (!repository.setRingerMode(RingerModeType.VIBRATE)) {
                 allSucceeded = false
@@ -205,12 +233,10 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    // Kemas kini paparan semasa slider diseret tanpa spam tulis storan/snackbar
     fun previewPresetConfig(newConfig: PresetConfig) {
         _uiState.update { it.copy(presetConfig = newConfig) }
     }
 
-    // Simpan ke storan sekali sahaja apabila pengguna selesai melaras slider
     fun commitPresetConfig() {
         repository.savePresetConfig(_uiState.value.presetConfig)
         _uiState.update {
@@ -226,6 +252,124 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
                 userMessage = "Tetapan profil dikembalikan ke asal"
             )
         }
+    }
+
+    // --- PENGURUSAN KEMASKINI APLIKASI ---
+
+    fun checkForUpdates() {
+        val current = updateState.value
+        if (current is UpdateState.Checking ||
+            current is UpdateState.Downloading ||
+            current is UpdateState.Verifying
+        ) {
+            return
+        }
+
+        UpdateStateHolder.setState(UpdateState.Checking)
+        viewModelScope.launch(Dispatchers.IO) {
+            when (val result = UpdateChecker.checkLatestVersion()) {
+                is UpdateChecker.CheckResult.UpdateFound -> {
+                    UpdateStateHolder.setState(UpdateState.UpdateAvailable(result.release))
+                }
+                is UpdateChecker.CheckResult.AlreadyLatest -> {
+                    UpdateStateHolder.setState(
+                        UpdateState.UpToDate(result.currentVersion, result.currentCode)
+                    )
+                    _uiState.update {
+                        it.copy(userMessage = "Volume Master sudah menggunakan versi terkini (v${result.currentVersion}).")
+                    }
+                }
+                is UpdateChecker.CheckResult.Failure -> {
+                    UpdateStateHolder.setState(UpdateState.Error(result.message))
+                }
+            }
+        }
+    }
+
+    fun startUpdateDownload(release: UpdateReleaseInfo) {
+        val current = updateState.value
+        if (current is UpdateState.Downloading || current is UpdateState.Verifying) {
+            return
+        }
+        try {
+            val intent = ApkUpdateService.createStartIntent(appContext, release)
+            ContextCompat.startForegroundService(appContext, intent)
+            _uiState.update {
+                it.copy(userMessage = "Muat turun latar depan dimulakan. Boleh padam skrin seperti biasa.")
+            }
+        } catch (e: Exception) {
+            UpdateStateHolder.setState(
+                UpdateState.Error(
+                    "Gagal memulakan servis muat turun: ${e.localizedMessage ?: "ralat sistem"}",
+                    release
+                )
+            )
+        }
+    }
+
+    fun cancelUpdateDownload() {
+        try {
+            val intent = ApkUpdateService.createCancelIntent(appContext)
+            appContext.startService(intent)
+        } catch (_: Exception) {
+            UpdateStateHolder.setState(UpdateState.Idle)
+        }
+        _uiState.update { it.copy(userMessage = "Muat turun kemaskini dibatalkan.") }
+    }
+
+    fun installDownloadedApk() {
+        val ready = updateState.value as? UpdateState.ReadyToInstall ?: return
+        val apkFile = File(ready.apkFilePath)
+        if (!apkFile.exists()) {
+            UpdateStateHolder.setState(
+                UpdateState.Error("Fail APK tidak lagi ditemui dalam cache. Sila muat turun semula.", ready.release)
+            )
+            return
+        }
+
+        if (!ApkInstaller.canRequestPackageInstalls(appContext)) {
+            UpdateStateHolder.markPendingAutoInstall(true)
+            _uiState.update {
+                it.copy(userMessage = "Benarkan 'Pasang Aplikasi' dahulu. Pemasangan akan dibuka automatik selepas kembali.")
+            }
+            PermissionHelper.openInstallUnknownAppsSettings(appContext)
+            return
+        }
+
+        UpdateStateHolder.markPendingAutoInstall(false)
+        val launched = ApkInstaller.launchInstaller(appContext, apkFile)
+        if (!launched) {
+            _uiState.update {
+                it.copy(userMessage = "Gagal membuka tetingkap pemasangan APK.")
+            }
+        }
+    }
+
+    fun requestAutoInstallFromNotification() {
+        if (updateState.value is UpdateState.ReadyToInstall) {
+            UpdateStateHolder.markPendingAutoInstall(true)
+        }
+    }
+
+    fun tryPendingAutoInstall() {
+        val ready = updateState.value as? UpdateState.ReadyToInstall ?: return
+        if (!UpdateStateHolder.hasPendingAutoInstall()) return
+
+        val apkFile = File(ready.apkFilePath)
+        if (!apkFile.exists()) {
+            UpdateStateHolder.consumePendingAutoInstall()
+            return
+        }
+
+        if (ApkInstaller.canRequestPackageInstalls(appContext)) {
+            if (UpdateStateHolder.consumePendingAutoInstall()) {
+                ApkInstaller.launchInstaller(appContext, apkFile)
+            }
+        }
+    }
+
+    fun showMessage(message: String) {
+        _uiState.update { it.copy(userMessage = message) }
     }
 
     fun selectTab(tabIndex: Int) {

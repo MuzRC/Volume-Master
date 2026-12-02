@@ -27,11 +27,14 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PhoneInTalk
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.VolumeDown
 import androidx.compose.material.icons.filled.VolumeMute
 import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -75,6 +78,7 @@ import com.musa.volumemaster.ui.theme.SurfaceDark
 import com.musa.volumemaster.ui.theme.TextMuted
 import com.musa.volumemaster.ui.theme.TextPrimary
 import com.musa.volumemaster.ui.theme.TextSecondary
+import com.musa.volumemaster.updater.UpdateState
 import kotlin.math.roundToInt
 
 @Composable
@@ -83,7 +87,12 @@ fun VolumeMainScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    val showSettingsBadge = updateState is UpdateState.UpdateAvailable ||
+        updateState is UpdateState.ReadyToInstall ||
+        !uiState.permissionStatus.allRequiredGranted
 
     LaunchedEffect(uiState.userMessage) {
         uiState.userMessage?.let {
@@ -105,9 +114,17 @@ fun VolumeMainScreen(
                     selected = uiState.activeTab == 0,
                     onClick = { viewModel.selectTab(0) },
                     icon = {
-                        Icon(imageVector = Icons.Default.Equalizer, contentDescription = "Saluran Audio")
+                        Icon(imageVector = Icons.Default.Equalizer, contentDescription = "Saluran")
                     },
-                    label = { Text("Saluran Audio", fontWeight = FontWeight.SemiBold) },
+                    label = {
+                        Text(
+                            text = "Saluran",
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = NeonCyan,
                         selectedTextColor = NeonCyan,
@@ -120,9 +137,57 @@ fun VolumeMainScreen(
                     selected = uiState.activeTab == 1,
                     onClick = { viewModel.selectTab(1) },
                     icon = {
-                        Icon(imageVector = Icons.Default.Tune, contentDescription = "Profil Bunyi")
+                        Icon(imageVector = Icons.Default.Tune, contentDescription = "Profil")
                     },
-                    label = { Text("Profil Bunyi", fontWeight = FontWeight.SemiBold) },
+                    label = {
+                        Text(
+                            text = "Profil",
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = NeonCyan,
+                        selectedTextColor = NeonCyan,
+                        indicatorColor = NeonCyan.copy(alpha = 0.2f),
+                        unselectedIconColor = TextMuted,
+                        unselectedTextColor = TextMuted
+                    )
+                )
+                NavigationBarItem(
+                    selected = uiState.activeTab == 2,
+                    onClick = { viewModel.selectTab(2) },
+                    icon = {
+                        BadgedBox(
+                            badge = {
+                                if (showSettingsBadge) {
+                                    Badge(
+                                        containerColor = if (
+                                            updateState is UpdateState.UpdateAvailable ||
+                                            updateState is UpdateState.ReadyToInstall
+                                        ) {
+                                            NeonCyan
+                                        } else {
+                                            RoseGlow
+                                        }
+                                    )
+                                }
+                            }
+                        ) {
+                            Icon(imageVector = Icons.Default.Settings, contentDescription = "Tetapan")
+                        }
+                    },
+                    label = {
+                        Text(
+                            text = "Tetapan",
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = NeonCyan,
                         selectedTextColor = NeonCyan,
@@ -150,145 +215,161 @@ fun VolumeMainScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            if (uiState.activeTab == 0) {
-                // TAB 0: DASHBOARD SALURAN AUDIO
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    // 1. Header Ringkas + Penunjuk Mod Deringan
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+            when (uiState.activeTab) {
+                0 -> {
+                    // TAB 0: DASHBOARD SALURAN AUDIO
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.GraphicEq,
-                                contentDescription = null,
-                                tint = NeonCyan,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Volume Master",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = TextPrimary
-                            )
-                        }
-
-                        // Status Mod Deringan (Ketuk untuk tukar mod)
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(SurfaceCard)
-                                .border(1.dp, BorderDark, RoundedCornerShape(20.dp))
-                                .clickable {
-                                    val nextMode = when (uiState.currentRingerMode) {
-                                        RingerModeType.NORMAL -> RingerModeType.VIBRATE
-                                        RingerModeType.VIBRATE -> RingerModeType.SILENT
-                                        RingerModeType.SILENT -> RingerModeType.NORMAL
-                                    }
-                                    viewModel.setRingerMode(nextMode)
-                                }
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        // 1. Header Ringkas + Penunjuk Mod Deringan
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                val (icon, color) = when (uiState.currentRingerMode) {
-                                    RingerModeType.NORMAL -> Icons.Default.NotificationsActive to EmeraldGlow
-                                    RingerModeType.VIBRATE -> Icons.Default.Vibration to IndigoGlow
-                                    RingerModeType.SILENT -> Icons.Default.NotificationsOff to RoseGlow
-                                }
                                 Icon(
-                                    imageVector = icon,
+                                    imageVector = Icons.Default.GraphicEq,
                                     contentDescription = null,
-                                    tint = color,
-                                    modifier = Modifier.size(14.dp)
+                                    tint = NeonCyan,
+                                    modifier = Modifier.size(24.dp)
                                 )
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = uiState.currentRingerMode.label,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = color
+                                    text = "Volume Master",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = TextPrimary
                                 )
                             }
+
+                            // Status Mod Deringan (Ketuk untuk tukar mod)
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(SurfaceCard)
+                                    .border(1.dp, BorderDark, RoundedCornerShape(20.dp))
+                                    .clickable {
+                                        val nextMode = when (uiState.currentRingerMode) {
+                                            RingerModeType.NORMAL -> RingerModeType.VIBRATE
+                                            RingerModeType.VIBRATE -> RingerModeType.SILENT
+                                            RingerModeType.SILENT -> RingerModeType.NORMAL
+                                        }
+                                        viewModel.setRingerMode(nextMode)
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    val (icon, color) = when (uiState.currentRingerMode) {
+                                        RingerModeType.NORMAL -> Icons.Default.NotificationsActive to EmeraldGlow
+                                        RingerModeType.VIBRATE -> Icons.Default.Vibration to IndigoGlow
+                                        RingerModeType.SILENT -> Icons.Default.NotificationsOff to RoseGlow
+                                    }
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = null,
+                                        tint = color,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = uiState.currentRingerMode.label,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = color
+                                    )
+                                }
+                            }
                         }
-                    }
 
-                    // 2. Barisan 3 Butang 1-Tap Preset
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        PresetQuickButton(
-                            title = "Senyap",
-                            icon = Icons.Default.NotificationsOff,
-                            accentColor = RoseGlow,
-                            isSelected = uiState.activePresetType == PresetType.SILENT,
-                            modifier = Modifier.weight(1f),
-                            onClick = { viewModel.applyPreset(PresetType.SILENT) }
-                        )
-                        PresetQuickButton(
-                            title = "Sederhana",
-                            icon = Icons.Default.VolumeDown,
-                            accentColor = IndigoGlow,
-                            isSelected = uiState.activePresetType == PresetType.MEDIUM,
-                            modifier = Modifier.weight(1f),
-                            onClick = { viewModel.applyPreset(PresetType.MEDIUM) }
-                        )
-                        PresetQuickButton(
-                            title = "Nyaring",
-                            icon = Icons.Default.VolumeUp,
-                            accentColor = NeonCyan,
-                            isSelected = uiState.activePresetType == PresetType.LOUD,
-                            modifier = Modifier.weight(1f),
-                            onClick = { viewModel.applyPreset(PresetType.LOUD) }
-                        )
-                    }
+                        // 2. Barisan 3 Butang 1-Tap Preset
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            PresetQuickButton(
+                                title = "Senyap",
+                                icon = Icons.Default.NotificationsOff,
+                                accentColor = RoseGlow,
+                                isSelected = uiState.activePresetType == PresetType.SILENT,
+                                modifier = Modifier.weight(1f),
+                                onClick = { viewModel.applyPreset(PresetType.SILENT) }
+                            )
+                            PresetQuickButton(
+                                title = "Sederhana",
+                                icon = Icons.Default.VolumeDown,
+                                accentColor = IndigoGlow,
+                                isSelected = uiState.activePresetType == PresetType.MEDIUM,
+                                modifier = Modifier.weight(1f),
+                                onClick = { viewModel.applyPreset(PresetType.MEDIUM) }
+                            )
+                            PresetQuickButton(
+                                title = "Nyaring",
+                                icon = Icons.Default.VolumeUp,
+                                accentColor = NeonCyan,
+                                isSelected = uiState.activePresetType == PresetType.LOUD,
+                                modifier = Modifier.weight(1f),
+                                onClick = { viewModel.applyPreset(PresetType.LOUD) }
+                            )
+                        }
 
-                    // 3. Panel 5 Saluran Audio Kompak
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
-                            .border(1.dp, BorderDark, RoundedCornerShape(20.dp)),
-                        color = SurfaceCard
-                    ) {
-                        Column(
+                        // 3. Panel 5 Saluran Audio Kompak
+                        Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .border(1.dp, BorderDark, RoundedCornerShape(20.dp)),
+                            color = SurfaceCard
                         ) {
-                            uiState.streamStates.forEach { streamState ->
-                                CompactVolumeRow(
-                                    streamState = streamState,
-                                    onVolumeChanged = { viewModel.setStreamVolume(streamState.category, it) },
-                                    onToggleMute = { viewModel.toggleStreamMute(streamState.category) }
-                                )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                uiState.streamStates.forEach { streamState ->
+                                    CompactVolumeRow(
+                                        streamState = streamState,
+                                        onVolumeChanged = { viewModel.setStreamVolume(streamState.category, it) },
+                                        onToggleMute = { viewModel.toggleStreamMute(streamState.category) }
+                                    )
+                                }
                             }
                         }
-                    }
 
-                    Spacer(modifier = Modifier.height(2.dp))
+                        Spacer(modifier = Modifier.height(2.dp))
+                    }
                 }
-            } else {
-                // TAB 1: TETAPAN PROFIL
-                VolumeSettingsScreen(
-                    presetConfig = uiState.presetConfig,
-                    onPreviewConfig = { viewModel.previewPresetConfig(it) },
-                    onCommitConfig = { viewModel.commitPresetConfig() },
-                    onResetConfig = { viewModel.resetPresetConfig() }
-                )
+
+                1 -> {
+                    // TAB 1: KONFIGURASI PROFIL BUNYI
+                    VolumeSettingsScreen(
+                        presetConfig = uiState.presetConfig,
+                        onPreviewConfig = { viewModel.previewPresetConfig(it) },
+                        onCommitConfig = { viewModel.commitPresetConfig() },
+                        onResetConfig = { viewModel.resetPresetConfig() }
+                    )
+                }
+
+                else -> {
+                    // TAB 2: TETAPAN (KEMASKINI & SEMAKAN KEBENARAN)
+                    AppSettingsScreen(
+                        permissionStatus = uiState.permissionStatus,
+                        updateState = updateState,
+                        onRefreshPermissions = { viewModel.refreshPermissionStatus() },
+                        onCheckUpdates = { viewModel.checkForUpdates() },
+                        onDownloadUpdate = { viewModel.startUpdateDownload(it) },
+                        onCancelDownload = { viewModel.cancelUpdateDownload() },
+                        onInstallReadyApk = { viewModel.installDownloadedApk() }
+                    )
+                }
             }
         }
     }
 }
 
-// Komponen Baris Kompak bagi Setiap Saluran Audio
 @Composable
 private fun CompactVolumeRow(
     streamState: StreamVolumeState,
@@ -305,7 +386,6 @@ private fun CompactVolumeRow(
             .height(48.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Ikon saluran (Tekan untuk mute/unmute cepat)
         Box(
             modifier = Modifier
                 .size(36.dp)
@@ -325,7 +405,6 @@ private fun CompactVolumeRow(
 
         Spacer(modifier = Modifier.width(10.dp))
 
-        // Label Nama Saluran
         Text(
             text = category.title,
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -336,7 +415,6 @@ private fun CompactVolumeRow(
             modifier = Modifier.width(76.dp)
         )
 
-        // Slider Kawalan Utama
         Slider(
             value = streamState.currentVolume.toFloat(),
             onValueChange = { onVolumeChanged(it.roundToInt()) },
@@ -352,7 +430,6 @@ private fun CompactVolumeRow(
                 .padding(horizontal = 4.dp)
         )
 
-        // Penunjuk Peratusan
         Text(
             text = "${streamState.percentage}%",
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
@@ -365,7 +442,6 @@ private fun CompactVolumeRow(
     }
 }
 
-// Butang 1-Tap Preset
 @Composable
 private fun PresetQuickButton(
     title: String,

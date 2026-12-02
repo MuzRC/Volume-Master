@@ -13,6 +13,7 @@ val BorderDark = Color(0xFF26334D)
 val NeonCyan = Color(0xFF00E5FF)
 val IndigoGlow = Color(0xFF6366F1)
 val EmeraldGlow = Color(0xFF10B981)
+val AmberGlow = Color(0xFFF59E0B)
 val RoseGlow = Color(0xFFF43F5E)
 
 // Text Colors
