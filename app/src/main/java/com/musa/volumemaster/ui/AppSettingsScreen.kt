@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.CheckCircle
@@ -103,6 +104,7 @@ fun AppSettingsScreen(
     updateState: UpdateState,
     alarmScheduleConfig: AlarmScheduleConfig,
     isAlarmBoostActive: Boolean,
+    isAutoMuteEnabled: Boolean,
     onToggleAlarmSchedule: (Boolean) -> Unit,
     onUpdateAlarmStartTime: (Int, Int) -> Unit,
     onUpdateAlarmEndTime: (Int, Int) -> Unit,
@@ -226,6 +228,7 @@ fun AppSettingsScreen(
         item {
             PermissionsCard(
                 status = permissionStatus,
+                isAutoMuteEnabled = isAutoMuteEnabled,
                 onRequestDnd = { PermissionHelper.openDndSettings(context) },
                 onRequestNotification = {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !permissionStatus.isNotificationGranted) {
@@ -235,6 +238,7 @@ fun AppSettingsScreen(
                     }
                 },
                 onRequestInstall = { PermissionHelper.openInstallUnknownAppsSettings(context) },
+                onRequestAccessibility = { PermissionHelper.openAccessibilitySettings(context) },
                 onRequestBattery = {
                     PermissionHelper.openBatteryOptimizationSettings(
                         context = context,
@@ -929,9 +933,11 @@ private fun AppUpdateCard(
 @Composable
 private fun PermissionsCard(
     status: AppPermissionStatus,
+    isAutoMuteEnabled: Boolean,
     onRequestDnd: () -> Unit,
     onRequestNotification: () -> Unit,
     onRequestInstall: () -> Unit,
+    onRequestAccessibility: () -> Unit,
     onRequestBattery: () -> Unit
 ) {
     Surface(
@@ -1020,6 +1026,17 @@ private fun PermissionsCard(
                 isGranted = status.isInstallPermissionGranted,
                 isOptional = false,
                 onActionClick = onRequestInstall
+            )
+
+            HorizontalDivider(color = BorderDark.copy(alpha = 0.6f))
+
+            PermissionCheckRow(
+                icon = Icons.Default.AccessibilityNew,
+                title = "Servis Kebolehcapaian (Auto App)",
+                description = "Diperlukan untuk mengesan aplikasi dibuka/ditutup secara serta-merta bagi fungsi Auto Senyap Media.",
+                isGranted = status.isAccessibilityEnabled,
+                isOptional = !isAutoMuteEnabled,
+                onActionClick = onRequestAccessibility
             )
 
             HorizontalDivider(color = BorderDark.copy(alpha = 0.6f))

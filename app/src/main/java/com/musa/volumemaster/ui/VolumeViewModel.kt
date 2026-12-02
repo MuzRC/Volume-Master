@@ -5,6 +5,10 @@ import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.musa.volumemaster.automute.AppAutoMuteConfig
+import com.musa.volumemaster.automute.AppAutoMuteStore
+import com.musa.volumemaster.automute.InstalledAppInfo
+import com.musa.volumemaster.automute.InstalledAppLoader
 import com.musa.volumemaster.data.PermissionHelper
 import com.musa.volumemaster.data.PresetConfig
 import com.musa.volumemaster.data.PresetType
@@ -38,9 +42,14 @@ data class VolumeUiState(
     val presetConfig: PresetConfig = PresetConfig(),
     val alarmScheduleConfig: AlarmScheduleConfig = AlarmScheduleConfig(),
     val isAlarmBoostActive: Boolean = false,
+    val appAutoMuteConfig: AppAutoMuteConfig = AppAutoMuteConfig(),
+    val installedApps: List<InstalledAppInfo> = emptyList(),
+    val isLoadingApps: Boolean = false,
+    val appSearchQuery: String = "",
+    val showSystemApps: Boolean = false,
     val activePresetType: PresetType? = null,
     val userMessage: String? = null,
-    val activeTab: Int = 0 // 0: Saluran Audio, 1: Profil Bunyi, 2: Tetapan
+    val activeTab: Int = VolumeViewModel.TAB_STREAMS
 )
 
 class VolumeViewModel(application: Application) : AndroidViewModel(application) {
@@ -48,12 +57,14 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
     private val appContext = application.applicationContext
     private val repository = VolumeRepository(appContext)
     private val alarmScheduleStore = AlarmScheduleStore(appContext)
+    private val appAutoMuteStore = AppAutoMuteStore(appContext)
     private val _uiState = MutableStateFlow(VolumeUiState())
     val uiState: StateFlow<VolumeUiState> = _uiState.asStateFlow()
 
     val updateState: StateFlow<UpdateState> = UpdateStateHolder.state
 
     private var lastPresetAppliedAtMs: Long = 0L
+    private var hasLoadedAppsOnce: Boolean = false
 
     init {
         loadInitialData()
@@ -66,6 +77,7 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
         val config = repository.loadPresetConfig()
         val alarmConfig = alarmScheduleStore.loadConfig()
         val boostActive = alarmScheduleStore.isBoostActive()
+        val autoMuteConfig = appAutoMuteStore.loadConfig()
 
         _uiState.update {
             it.copy(
@@ -75,7 +87,8 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
                 permissionStatus = permissions,
                 presetConfig = config,
                 alarmScheduleConfig = alarmConfig,
-                isAlarmBoostActive = boostActive
+                isAlarmBoostActive = boostActive,
+                appAutoMuteConfig = autoMuteConfig
             )
         }
     }
@@ -266,6 +279,101 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
                 userMessage = "Tetapan profil dikembalikan ke asal"
             )
         }
+    }
+
+    // --- PENGURUSAN AUTO SENYAP APP (MEDIA SAHAJA) ---
+
+    fun ensureAppsLoaded() {
+        if (!hasLoadedAppsOnce && !_uiState.value.isLoadingApps) {
+            refreshInstalledApps()
+        }
+    }
+
+    fun refreshInstalledApps() {
+        if (_uiState.value.isLoadingApps) return
+        _uiState.update { it.copy(isLoadingApps = true) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val apps = InstalledAppLoader.loadLaunchableApps(appContext)
+            hasLoadedAppsOnce = true
+            _uiState.update {
+                it.copy(
+                    installedApps = apps,
+                    isLoadingApps = false
+                )
+            }
+        }
+    }
+
+    fun toggleAppAutoMute(enabled: Boolean) {
+        val updated = _uiState.value.appAutoMuteConfig.copy(enabled = enabled)
+        appAutoMuteStore.saveConfig(updated)
+        val hasAccessibility = PermissionHelper.isAccessibilityServiceEnabled(appContext)
+        _uiState.update {
+            it.copy(
+                appAutoMuteConfig = updated,
+                permissionStatus = it.permissionStatus.copy(isAccessibilityEnabled = hasAccessibility),
+                userMessage = when {
+                    enabled && !hasAccessibility ->
+                        "Auto Senyap dihidupkan. Aktifkan Servis Kebolehcapaian supaya fungsi mula mengesan app."
+                    enabled ->
+                        "Auto Senyap Media aktif untuk ${updated.selectedPackages.size} aplikasi."
+                    else ->
+                        "Auto Senyap Media dimatikan."
+                }
+            )
+        }
+    }
+
+    fun previewExitMediaPercent(percent: Int) {
+        val clamped = percent.coerceIn(
+            AppAutoMuteConfig.MIN_EXIT_MEDIA_PERCENT,
+            AppAutoMuteConfig.MAX_EXIT_MEDIA_PERCENT
+        )
+        _uiState.update {
+            it.copy(appAutoMuteConfig = it.appAutoMuteConfig.copy(exitMediaPercent = clamped))
+        }
+    }
+
+    fun commitExitMediaPercent() {
+        val current = _uiState.value.appAutoMuteConfig
+        appAutoMuteStore.saveConfig(current)
+        _uiState.update {
+            it.copy(userMessage = "Paras Media selepas keluar ditetapkan ke minimum ${current.safeExitMediaPercent}%.")
+        }
+    }
+
+    fun toggleMutedAppPackage(packageName: String) {
+        val current = _uiState.value.appAutoMuteConfig
+        val nextSet = current.selectedPackages.toMutableSet()
+        if (packageName in nextSet) {
+            nextSet.remove(packageName)
+        } else {
+            nextSet.add(packageName)
+        }
+        val updated = current.copy(selectedPackages = nextSet)
+        appAutoMuteStore.saveConfig(updated)
+        _uiState.update { it.copy(appAutoMuteConfig = updated) }
+    }
+
+    fun clearSelectedMutedApps() {
+        val current = _uiState.value.appAutoMuteConfig
+        if (current.selectedPackages.isEmpty()) return
+        val updated = current.copy(selectedPackages = emptySet())
+        appAutoMuteStore.saveConfig(updated)
+        _uiState.update {
+            it.copy(
+                appAutoMuteConfig = updated,
+                userMessage = "Semua pilihan aplikasi telah dikosongkan."
+            )
+        }
+    }
+
+    fun updateAppSearchQuery(query: String) {
+        _uiState.update { it.copy(appSearchQuery = query) }
+    }
+
+    fun toggleShowSystemApps(show: Boolean) {
+        _uiState.update { it.copy(showSystemApps = show) }
     }
 
     // --- PENGURUSAN JADUAL PENGGERA AUTO PENUH ---
@@ -521,6 +629,9 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
 
     fun selectTab(tabIndex: Int) {
         _uiState.update { it.copy(activeTab = tabIndex) }
+        if (tabIndex == TAB_AUTO_MUTE) {
+            ensureAppsLoaded()
+        }
     }
 
     fun dismissUserMessage() {
@@ -528,6 +639,10 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     companion object {
+        const val TAB_STREAMS = 0
+        const val TAB_PROFILES = 1
+        const val TAB_AUTO_MUTE = 2
+        const val TAB_SETTINGS = 3
         private const val PRESET_BROADCAST_GRACE_MS = 500L
     }
 }

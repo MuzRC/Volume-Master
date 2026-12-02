@@ -95,7 +95,7 @@ class MainActivity : ComponentActivity() {
     private fun handleNavigationIntent(intent: Intent?) {
         if (intent == null) return
         if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS_TAB, false)) {
-            viewModel.selectTab(2)
+            viewModel.selectTab(VolumeViewModel.TAB_SETTINGS)
             intent.removeExtra(EXTRA_OPEN_SETTINGS_TAB)
         }
         if (intent.getBooleanExtra(EXTRA_AUTO_INSTALL_APK, false)) {

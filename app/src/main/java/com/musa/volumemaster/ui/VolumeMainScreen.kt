@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.GraphicEq
@@ -67,6 +68,7 @@ import com.musa.volumemaster.data.PresetType
 import com.musa.volumemaster.data.RingerModeType
 import com.musa.volumemaster.data.StreamCategory
 import com.musa.volumemaster.data.StreamVolumeState
+import com.musa.volumemaster.ui.theme.AmberGlow
 import com.musa.volumemaster.ui.theme.BackgroundDark
 import com.musa.volumemaster.ui.theme.BorderDark
 import com.musa.volumemaster.ui.theme.EmeraldGlow
@@ -90,6 +92,9 @@ fun VolumeMainScreen(
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
+    val showAutoAppBadge = uiState.appAutoMuteConfig.enabled &&
+        !uiState.permissionStatus.isAccessibilityEnabled
+
     val showSettingsBadge = updateState is UpdateState.UpdateAvailable ||
         updateState is UpdateState.ReadyToInstall ||
         !uiState.permissionStatus.allRequiredGranted
@@ -111,8 +116,8 @@ fun VolumeMainScreen(
                 modifier = Modifier.clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
             ) {
                 NavigationBarItem(
-                    selected = uiState.activeTab == 0,
-                    onClick = { viewModel.selectTab(0) },
+                    selected = uiState.activeTab == VolumeViewModel.TAB_STREAMS,
+                    onClick = { viewModel.selectTab(VolumeViewModel.TAB_STREAMS) },
                     icon = {
                         Icon(imageVector = Icons.Default.Equalizer, contentDescription = "Saluran")
                     },
@@ -120,6 +125,7 @@ fun VolumeMainScreen(
                         Text(
                             text = "Saluran",
                             fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
@@ -134,8 +140,8 @@ fun VolumeMainScreen(
                     )
                 )
                 NavigationBarItem(
-                    selected = uiState.activeTab == 1,
-                    onClick = { viewModel.selectTab(1) },
+                    selected = uiState.activeTab == VolumeViewModel.TAB_PROFILES,
+                    onClick = { viewModel.selectTab(VolumeViewModel.TAB_PROFILES) },
                     icon = {
                         Icon(imageVector = Icons.Default.Tune, contentDescription = "Profil")
                     },
@@ -143,6 +149,7 @@ fun VolumeMainScreen(
                         Text(
                             text = "Profil",
                             fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
@@ -157,8 +164,40 @@ fun VolumeMainScreen(
                     )
                 )
                 NavigationBarItem(
-                    selected = uiState.activeTab == 2,
-                    onClick = { viewModel.selectTab(2) },
+                    selected = uiState.activeTab == VolumeViewModel.TAB_AUTO_MUTE,
+                    onClick = { viewModel.selectTab(VolumeViewModel.TAB_AUTO_MUTE) },
+                    icon = {
+                        BadgedBox(
+                            badge = {
+                                if (showAutoAppBadge) {
+                                    Badge(containerColor = AmberGlow)
+                                }
+                            }
+                        ) {
+                            Icon(imageVector = Icons.Default.Apps, contentDescription = "Auto App")
+                        }
+                    },
+                    label = {
+                        Text(
+                            text = "Auto App",
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = NeonCyan,
+                        selectedTextColor = NeonCyan,
+                        indicatorColor = NeonCyan.copy(alpha = 0.2f),
+                        unselectedIconColor = TextMuted,
+                        unselectedTextColor = TextMuted
+                    )
+                )
+                NavigationBarItem(
+                    selected = uiState.activeTab == VolumeViewModel.TAB_SETTINGS,
+                    onClick = { viewModel.selectTab(VolumeViewModel.TAB_SETTINGS) },
                     icon = {
                         BadgedBox(
                             badge = {
@@ -183,6 +222,7 @@ fun VolumeMainScreen(
                         Text(
                             text = "Tetapan",
                             fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
@@ -216,7 +256,7 @@ fun VolumeMainScreen(
                 .padding(innerPadding)
         ) {
             when (uiState.activeTab) {
-                0 -> {
+                VolumeViewModel.TAB_STREAMS -> {
                     // TAB 0: DASHBOARD SALURAN AUDIO
                     Column(
                         modifier = Modifier
@@ -339,7 +379,7 @@ fun VolumeMainScreen(
                     }
                 }
 
-                1 -> {
+                VolumeViewModel.TAB_PROFILES -> {
                     // TAB 1: KONFIGURASI PROFIL BUNYI
                     VolumeSettingsScreen(
                         presetConfig = uiState.presetConfig,
@@ -349,13 +389,35 @@ fun VolumeMainScreen(
                     )
                 }
 
+                VolumeViewModel.TAB_AUTO_MUTE -> {
+                    // TAB 2: AUTO SENYAP APP (MEDIA SAHAJA)
+                    AppAutoMuteScreen(
+                        config = uiState.appAutoMuteConfig,
+                        isAccessibilityEnabled = uiState.permissionStatus.isAccessibilityEnabled,
+                        installedApps = uiState.installedApps,
+                        isLoadingApps = uiState.isLoadingApps,
+                        searchQuery = uiState.appSearchQuery,
+                        showSystemApps = uiState.showSystemApps,
+                        onEnsureAppsLoaded = { viewModel.ensureAppsLoaded() },
+                        onRefreshApps = { viewModel.refreshInstalledApps() },
+                        onToggleEnabled = { viewModel.toggleAppAutoMute(it) },
+                        onPreviewExitPercent = { viewModel.previewExitMediaPercent(it) },
+                        onCommitExitPercent = { viewModel.commitExitMediaPercent() },
+                        onToggleAppPackage = { viewModel.toggleMutedAppPackage(it) },
+                        onClearSelection = { viewModel.clearSelectedMutedApps() },
+                        onSearchQueryChange = { viewModel.updateAppSearchQuery(it) },
+                        onToggleShowSystemApps = { viewModel.toggleShowSystemApps(it) }
+                    )
+                }
+
                 else -> {
-                    // TAB 2: TETAPAN (JADUAL PENGGERA, KEMASKINI & SEMAKAN KEBENARAN)
+                    // TAB 3: TETAPAN (JADUAL PENGGERA, KEMASKINI & SEMAKAN KEBENARAN)
                     AppSettingsScreen(
                         permissionStatus = uiState.permissionStatus,
                         updateState = updateState,
                         alarmScheduleConfig = uiState.alarmScheduleConfig,
                         isAlarmBoostActive = uiState.isAlarmBoostActive,
+                        isAutoMuteEnabled = uiState.appAutoMuteConfig.enabled,
                         onToggleAlarmSchedule = { viewModel.toggleAlarmSchedule(it) },
                         onUpdateAlarmStartTime = { h, m -> viewModel.updateAlarmStartTime(h, m) },
                         onUpdateAlarmEndTime = { h, m -> viewModel.updateAlarmEndTime(h, m) },
