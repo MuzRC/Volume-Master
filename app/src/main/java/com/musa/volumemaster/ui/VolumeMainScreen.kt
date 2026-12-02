@@ -225,7 +225,6 @@ fun VolumeMainScreen(
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        // 1. Header Ringkas + Penunjuk Mod Deringan
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -246,7 +245,6 @@ fun VolumeMainScreen(
                                 )
                             }
 
-                            // Status Mod Deringan (Ketuk untuk tukar mod)
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(20.dp))
@@ -284,7 +282,6 @@ fun VolumeMainScreen(
                             }
                         }
 
-                        // 2. Barisan 3 Butang 1-Tap Preset
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -315,7 +312,6 @@ fun VolumeMainScreen(
                             )
                         }
 
-                        // 3. Panel 5 Saluran Audio Kompak
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -354,10 +350,16 @@ fun VolumeMainScreen(
                 }
 
                 else -> {
-                    // TAB 2: TETAPAN (KEMASKINI & SEMAKAN KEBENARAN)
+                    // TAB 2: TETAPAN (JADUAL PENGGERA, KEMASKINI & SEMAKAN KEBENARAN)
                     AppSettingsScreen(
                         permissionStatus = uiState.permissionStatus,
                         updateState = updateState,
+                        alarmScheduleConfig = uiState.alarmScheduleConfig,
+                        isAlarmBoostActive = uiState.isAlarmBoostActive,
+                        onToggleAlarmSchedule = { viewModel.toggleAlarmSchedule(it) },
+                        onUpdateAlarmStartTime = { h, m -> viewModel.updateAlarmStartTime(h, m) },
+                        onUpdateAlarmEndTime = { h, m -> viewModel.updateAlarmEndTime(h, m) },
+                        onToggleAlarmDay = { viewModel.toggleAlarmScheduleDay(it) },
                         onRefreshPermissions = { viewModel.refreshPermissionStatus() },
                         onCheckUpdates = { viewModel.checkForUpdates() },
                         onDownloadUpdate = { viewModel.startUpdateDownload(it) },

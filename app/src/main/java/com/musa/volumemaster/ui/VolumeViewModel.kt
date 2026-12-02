@@ -12,6 +12,9 @@ import com.musa.volumemaster.data.RingerModeType
 import com.musa.volumemaster.data.StreamCategory
 import com.musa.volumemaster.data.StreamVolumeState
 import com.musa.volumemaster.data.VolumeRepository
+import com.musa.volumemaster.scheduler.AlarmScheduleConfig
+import com.musa.volumemaster.scheduler.AlarmScheduleManager
+import com.musa.volumemaster.scheduler.AlarmScheduleStore
 import com.musa.volumemaster.updater.ApkInstaller
 import com.musa.volumemaster.updater.ApkUpdateService
 import com.musa.volumemaster.updater.AppPermissionStatus
@@ -33,6 +36,8 @@ data class VolumeUiState(
     val isDndGranted: Boolean = true,
     val permissionStatus: AppPermissionStatus = AppPermissionStatus(),
     val presetConfig: PresetConfig = PresetConfig(),
+    val alarmScheduleConfig: AlarmScheduleConfig = AlarmScheduleConfig(),
+    val isAlarmBoostActive: Boolean = false,
     val activePresetType: PresetType? = null,
     val userMessage: String? = null,
     val activeTab: Int = 0 // 0: Saluran Audio, 1: Profil Bunyi, 2: Tetapan
@@ -42,6 +47,7 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
 
     private val appContext = application.applicationContext
     private val repository = VolumeRepository(appContext)
+    private val alarmScheduleStore = AlarmScheduleStore(appContext)
     private val _uiState = MutableStateFlow(VolumeUiState())
     val uiState: StateFlow<VolumeUiState> = _uiState.asStateFlow()
 
@@ -58,6 +64,8 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
         val ringer = repository.getCurrentRingerMode()
         val permissions = PermissionHelper.getStatus(appContext)
         val config = repository.loadPresetConfig()
+        val alarmConfig = alarmScheduleStore.loadConfig()
+        val boostActive = alarmScheduleStore.isBoostActive()
 
         _uiState.update {
             it.copy(
@@ -65,17 +73,21 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
                 currentRingerMode = ringer,
                 isDndGranted = permissions.isDndGranted,
                 permissionStatus = permissions,
-                presetConfig = config
+                presetConfig = config,
+                alarmScheduleConfig = alarmConfig,
+                isAlarmBoostActive = boostActive
             )
         }
     }
 
     fun refreshPermissionStatus() {
         val permissions = PermissionHelper.getStatus(appContext)
+        val boostActive = alarmScheduleStore.isBoostActive()
         _uiState.update {
             it.copy(
                 isDndGranted = permissions.isDndGranted,
-                permissionStatus = permissions
+                permissionStatus = permissions,
+                isAlarmBoostActive = boostActive
             )
         }
     }
@@ -84,6 +96,7 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
         val streams = repository.getAllStreamStates()
         val ringer = repository.getCurrentRingerMode()
         val isDnd = repository.isDndAccessGranted()
+        val boostActive = alarmScheduleStore.isBoostActive()
         val elapsedSincePreset = SystemClock.elapsedRealtime() - lastPresetAppliedAtMs
 
         _uiState.update { state ->
@@ -99,6 +112,7 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
                 currentRingerMode = ringer,
                 isDndGranted = isDnd,
                 permissionStatus = state.permissionStatus.copy(isDndGranted = isDnd),
+                isAlarmBoostActive = boostActive,
                 activePresetType = nextPreset
             )
         }
@@ -254,6 +268,143 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    // --- PENGURUSAN JADUAL PENGGERA AUTO PENUH ---
+
+    fun toggleAlarmSchedule(enabled: Boolean) {
+        val current = _uiState.value.alarmScheduleConfig
+        if (enabled && !current.isValidRange) {
+            _uiState.update {
+                it.copy(userMessage = "Pastikan masa mula tidak sama dengan masa tamat dan pilih sekurang-kurangnya satu hari.")
+            }
+            return
+        }
+
+        if (enabled) {
+            val updated = current.copy(enabled = true)
+            AlarmScheduleManager.saveAndReschedule(
+                context = appContext,
+                config = updated,
+                applyImmediatelyIfInsideWindow = true
+            )
+            val streams = repository.getAllStreamStates()
+            val boostActive = alarmScheduleStore.isBoostActive()
+            _uiState.update {
+                it.copy(
+                    streamStates = streams,
+                    alarmScheduleConfig = updated,
+                    isAlarmBoostActive = boostActive,
+                    userMessage = if (boostActive) {
+                        "Jadual aktif: penggera dinaikkan ke 100% sehingga ${updated.endTimeFormatted}."
+                    } else {
+                        "Jadual penggera penuh diaktifkan (${updated.startTimeFormatted} – ${updated.endTimeFormatted})."
+                    }
+                )
+            }
+        } else {
+            val wasRestored = AlarmScheduleManager.disableAndRestoreIfActive(appContext)
+            val updated = current.copy(enabled = false)
+            val streams = repository.getAllStreamStates()
+            _uiState.update {
+                it.copy(
+                    streamStates = streams,
+                    alarmScheduleConfig = updated,
+                    isAlarmBoostActive = false,
+                    userMessage = if (wasRestored) {
+                        "Jadual dimatikan dan kelantangan penggera dikembalikan."
+                    } else {
+                        "Jadual penggera auto penuh dimatikan."
+                    }
+                )
+            }
+        }
+    }
+
+    fun updateAlarmStartTime(hour: Int, minute: Int) {
+        val current = _uiState.value.alarmScheduleConfig
+        if (hour == current.endHour && minute == current.endMinute) {
+            _uiState.update {
+                it.copy(userMessage = "Masa mula dan masa tamat tidak boleh sama.")
+            }
+            return
+        }
+
+        val updated = current.copy(startHour = hour, startMinute = minute)
+        AlarmScheduleManager.saveAndReschedule(
+            context = appContext,
+            config = updated,
+            applyImmediatelyIfInsideWindow = updated.enabled
+        )
+        val streams = repository.getAllStreamStates()
+        val boostActive = alarmScheduleStore.isBoostActive()
+        _uiState.update {
+            it.copy(
+                streamStates = streams,
+                alarmScheduleConfig = updated,
+                isAlarmBoostActive = boostActive,
+                userMessage = "Masa mula ditetapkan ke ${updated.startTimeFormatted}."
+            )
+        }
+    }
+
+    fun updateAlarmEndTime(hour: Int, minute: Int) {
+        val current = _uiState.value.alarmScheduleConfig
+        if (hour == current.startHour && minute == current.startMinute) {
+            _uiState.update {
+                it.copy(userMessage = "Masa tamat dan masa mula tidak boleh sama.")
+            }
+            return
+        }
+
+        val updated = current.copy(endHour = hour, endMinute = minute)
+        AlarmScheduleManager.saveAndReschedule(
+            context = appContext,
+            config = updated,
+            applyImmediatelyIfInsideWindow = updated.enabled
+        )
+        val streams = repository.getAllStreamStates()
+        val boostActive = alarmScheduleStore.isBoostActive()
+        _uiState.update {
+            it.copy(
+                streamStates = streams,
+                alarmScheduleConfig = updated,
+                isAlarmBoostActive = boostActive,
+                userMessage = "Masa tamat ditetapkan ke ${updated.endTimeFormatted}."
+            )
+        }
+    }
+
+    fun toggleAlarmScheduleDay(dayOfWeek: Int) {
+        val current = _uiState.value.alarmScheduleConfig
+        val nextDays = current.selectedDays.toMutableSet()
+        if (dayOfWeek in nextDays) {
+            if (nextDays.size <= 1) {
+                _uiState.update {
+                    it.copy(userMessage = "Sekurang-kurangnya satu hari mesti dipilih.")
+                }
+                return
+            }
+            nextDays.remove(dayOfWeek)
+        } else {
+            nextDays.add(dayOfWeek)
+        }
+
+        val updated = current.copy(selectedDays = nextDays)
+        AlarmScheduleManager.saveAndReschedule(
+            context = appContext,
+            config = updated,
+            applyImmediatelyIfInsideWindow = updated.enabled
+        )
+        val streams = repository.getAllStreamStates()
+        val boostActive = alarmScheduleStore.isBoostActive()
+        _uiState.update {
+            it.copy(
+                streamStates = streams,
+                alarmScheduleConfig = updated,
+                isAlarmBoostActive = boostActive
+            )
+        }
+    }
+
     // --- PENGURUSAN KEMASKINI APLIKASI ---
 
     fun checkForUpdates() {
@@ -366,10 +517,6 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
                 ApkInstaller.launchInstaller(appContext, apkFile)
             }
         }
-    }
-
-    fun showMessage(message: String) {
-        _uiState.update { it.copy(userMessage = message) }
     }
 
     fun selectTab(tabIndex: Int) {

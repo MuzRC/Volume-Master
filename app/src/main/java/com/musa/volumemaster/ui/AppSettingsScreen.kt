@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -34,9 +37,11 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,8 +49,18 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerDefaults
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,10 +69,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musa.volumemaster.BuildConfig
 import com.musa.volumemaster.data.PermissionHelper
+import com.musa.volumemaster.scheduler.AlarmScheduleConfig
 import com.musa.volumemaster.ui.theme.AmberGlow
 import com.musa.volumemaster.ui.theme.BorderDark
 import com.musa.volumemaster.ui.theme.EmeraldGlow
@@ -65,7 +82,9 @@ import com.musa.volumemaster.ui.theme.IndigoGlow
 import com.musa.volumemaster.ui.theme.NeonCyan
 import com.musa.volumemaster.ui.theme.RoseGlow
 import com.musa.volumemaster.ui.theme.SurfaceCard
+import com.musa.volumemaster.ui.theme.SurfaceDark
 import com.musa.volumemaster.ui.theme.SurfaceVariantDark
+import com.musa.volumemaster.ui.theme.TextMuted
 import com.musa.volumemaster.ui.theme.TextPrimary
 import com.musa.volumemaster.ui.theme.TextSecondary
 import com.musa.volumemaster.updater.AppPermissionStatus
@@ -73,10 +92,21 @@ import com.musa.volumemaster.updater.UpdateReleaseInfo
 import com.musa.volumemaster.updater.UpdateState
 import java.util.Locale
 
+private enum class TimePickerTarget {
+    START,
+    END
+}
+
 @Composable
 fun AppSettingsScreen(
     permissionStatus: AppPermissionStatus,
     updateState: UpdateState,
+    alarmScheduleConfig: AlarmScheduleConfig,
+    isAlarmBoostActive: Boolean,
+    onToggleAlarmSchedule: (Boolean) -> Unit,
+    onUpdateAlarmStartTime: (Int, Int) -> Unit,
+    onUpdateAlarmEndTime: (Int, Int) -> Unit,
+    onToggleAlarmDay: (Int) -> Unit,
     onRefreshPermissions: () -> Unit,
     onCheckUpdates: () -> Unit,
     onDownloadUpdate: (UpdateReleaseInfo) -> Unit,
@@ -85,6 +115,7 @@ fun AppSettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    var activeTimePicker by remember { mutableStateOf<TimePickerTarget?>(null) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -93,6 +124,34 @@ fun AppSettingsScreen(
         if (!granted) {
             PermissionHelper.openNotificationSettings(context)
         }
+    }
+
+    activeTimePicker?.let { target ->
+        val initHour = if (target == TimePickerTarget.START) {
+            alarmScheduleConfig.startHour
+        } else {
+            alarmScheduleConfig.endHour
+        }
+        val initMinute = if (target == TimePickerTarget.START) {
+            alarmScheduleConfig.startMinute
+        } else {
+            alarmScheduleConfig.endMinute
+        }
+
+        ScheduleTimePickerDialog(
+            title = if (target == TimePickerTarget.START) "Pilih Masa Mula" else "Pilih Masa Tamat",
+            initialHour = initHour,
+            initialMinute = initMinute,
+            onDismiss = { activeTimePicker = null },
+            onConfirm = { hour, minute ->
+                activeTimePicker = null
+                if (target == TimePickerTarget.START) {
+                    onUpdateAlarmStartTime(hour, minute)
+                } else {
+                    onUpdateAlarmEndTime(hour, minute)
+                }
+            }
+        )
     }
 
     LazyColumn(
@@ -115,7 +174,7 @@ fun AppSettingsScreen(
                         color = TextPrimary
                     )
                     Text(
-                        text = "Kemaskini rasmi dan semakan kebenaran sistem",
+                        text = "Jadual penggera, kemaskini dan semakan kebenaran",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
@@ -140,7 +199,19 @@ fun AppSettingsScreen(
             Spacer(modifier = Modifier.height(2.dp))
         }
 
-        // BAHAGIAN 1: KEMASKINI APLIKASI
+        // BAHAGIAN 1: JADUAL PENGGERA AUTO PENUH (100%)
+        item {
+            AlarmAutoFullCard(
+                config = alarmScheduleConfig,
+                isBoostActive = isAlarmBoostActive,
+                onToggleEnabled = onToggleAlarmSchedule,
+                onPickStartTime = { activeTimePicker = TimePickerTarget.START },
+                onPickEndTime = { activeTimePicker = TimePickerTarget.END },
+                onToggleDay = onToggleAlarmDay
+            )
+        }
+
+        // BAHAGIAN 2: KEMASKINI APLIKASI
         item {
             AppUpdateCard(
                 updateState = updateState,
@@ -151,7 +222,7 @@ fun AppSettingsScreen(
             )
         }
 
-        // BAHAGIAN 2: SEMAKAN KEBENARAN (4 ITEM)
+        // BAHAGIAN 3: SEMAKAN KEBENARAN (4 ITEM)
         item {
             PermissionsCard(
                 status = permissionStatus,
@@ -177,6 +248,276 @@ fun AppSettingsScreen(
             Spacer(modifier = Modifier.height(20.dp))
         }
     }
+}
+
+@Composable
+private fun AlarmAutoFullCard(
+    config: AlarmScheduleConfig,
+    isBoostActive: Boolean,
+    onToggleEnabled: (Boolean) -> Unit,
+    onPickStartTime: () -> Unit,
+    onPickEndTime: () -> Unit,
+    onToggleDay: (Int) -> Unit
+) {
+    val statusText = when {
+        !config.enabled -> "Dimatikan"
+        isBoostActive -> "Aktif sekarang (100%) • Tamat ${config.endTimeFormatted}"
+        else -> "Dijadualkan • ${config.startTimeFormatted} – ${config.endTimeFormatted} (${config.daysSummary})"
+    }
+    val statusColor = when {
+        !config.enabled -> TextSecondary
+        isBoostActive -> EmeraldGlow
+        else -> AmberGlow
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .border(
+                1.dp,
+                if (isBoostActive) EmeraldGlow.copy(alpha = 0.5f) else BorderDark,
+                RoundedCornerShape(18.dp)
+            ),
+        color = SurfaceCard
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(AmberGlow.copy(alpha = 0.15f))
+                            .border(1.dp, AmberGlow.copy(alpha = 0.4f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Alarm,
+                            contentDescription = null,
+                            tint = AmberGlow,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = "Penggera Auto Penuh",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = statusColor,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Switch(
+                    checked = config.enabled,
+                    onCheckedChange = onToggleEnabled,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color(0xFF03141F),
+                        checkedTrackColor = AmberGlow,
+                        uncheckedThumbColor = TextSecondary,
+                        uncheckedTrackColor = SurfaceVariantDark,
+                        uncheckedBorderColor = BorderDark
+                    )
+                )
+            }
+
+            // Pemilih Masa Mula & Masa Tamat
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TimeSlotButton(
+                    label = "Masa Mula",
+                    timeText = config.startTimeFormatted,
+                    accentColor = AmberGlow,
+                    modifier = Modifier.weight(1f),
+                    onClick = onPickStartTime
+                )
+                TimeSlotButton(
+                    label = "Masa Tamat",
+                    timeText = config.endTimeFormatted,
+                    accentColor = NeonCyan,
+                    modifier = Modifier.weight(1f),
+                    onClick = onPickEndTime
+                )
+            }
+
+            // Pilihan Hari (Isn - Aha)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Hari Aktif",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextSecondary
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    AlarmScheduleConfig.ORDERED_DAYS.forEach { dayOption ->
+                        val isSelected = dayOption.dayOfWeek in config.selectedDays
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(34.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(
+                                    if (isSelected) AmberGlow.copy(alpha = 0.2f) else SurfaceVariantDark
+                                )
+                                .border(
+                                    1.dp,
+                                    if (isSelected) AmberGlow else BorderDark,
+                                    RoundedCornerShape(9.dp)
+                                )
+                                .clickable { onToggleDay(dayOption.dayOfWeek) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = dayOption.shortLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = if (isSelected) TextPrimary else TextMuted,
+                                fontSize = 11.sp,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            Text(
+                text = "Kelantangan penggera dinaikkan ke 100% pada masa mula dan dipulihkan ke paras asal pada masa tamat berserta notifikasi. Pastikan kebenaran Notifikasi aktif.",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary,
+                fontSize = 11.sp,
+                lineHeight = 15.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun TimeSlotButton(
+    label: String,
+    timeText: String,
+    accentColor: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(SurfaceVariantDark)
+            .border(1.dp, BorderDark, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Default.AccessTime,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary
+            )
+        }
+        Text(
+            text = timeText,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = TextPrimary
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ScheduleTimePickerDialog(
+    title: String,
+    initialHour: Int,
+    initialMinute: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (Int, Int) -> Unit
+) {
+    val timePickerState = rememberTimePickerState(
+        initialHour = initialHour,
+        initialMinute = initialMinute,
+        is24Hour = true
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceCard,
+        titleContentColor = TextPrimary,
+        title = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = TextPrimary
+            )
+        },
+        text = {
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                TimePicker(
+                    state = timePickerState,
+                    colors = TimePickerDefaults.colors(
+                        clockDialColor = SurfaceDark,
+                        selectorColor = AmberGlow,
+                        containerColor = SurfaceCard,
+                        periodSelectorBorderColor = BorderDark,
+                        clockDialSelectedContentColor = Color(0xFF03141F),
+                        clockDialUnselectedContentColor = TextPrimary,
+                        timeSelectorSelectedContainerColor = AmberGlow.copy(alpha = 0.25f),
+                        timeSelectorUnselectedContainerColor = SurfaceVariantDark,
+                        timeSelectorSelectedContentColor = AmberGlow,
+                        timeSelectorUnselectedContentColor = TextPrimary
+                    )
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(timePickerState.hour, timePickerState.minute) }
+            ) {
+                Text("Simpan", color = NeonCyan, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Batal", color = TextSecondary)
+            }
+        }
+    )
 }
 
 @Composable
@@ -661,7 +1002,7 @@ private fun PermissionsCard(
                 icon = Icons.Default.Notifications,
                 title = "Notifikasi Sistem",
                 description = if (status.requiresNotificationPermission) {
-                    "Diperlukan untuk papar progres muat turun kemaskini dan status siap pasang."
+                    "Diperlukan untuk papar status jadual penggera, progres kemaskini, dan siap pasang."
                 } else {
                     "Diaktifkan secara lalai untuk versi Android peranti ini."
                 },
@@ -686,7 +1027,7 @@ private fun PermissionsCard(
             PermissionCheckRow(
                 icon = Icons.Default.BatteryChargingFull,
                 title = "Abaikan Pengoptimuman Bateri",
-                description = "Pilihan (disyorkan) supaya sistem tidak hentikan muat turun latar depan semasa skrin padam.",
+                description = "Pilihan (disyorkan) supaya sistem tidak melengahkan jadual penggera atau muat turun semasa skrin padam.",
                 isGranted = status.isBatteryOptimizationIgnored,
                 isOptional = true,
                 onActionClick = onRequestBattery
@@ -738,16 +1079,11 @@ private fun PermissionCheckRow(
         Spacer(modifier = Modifier.width(10.dp))
 
         Column(modifier = Modifier.weight(1f)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = TextPrimary
-                )
-            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = TextPrimary
+            )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = description,
