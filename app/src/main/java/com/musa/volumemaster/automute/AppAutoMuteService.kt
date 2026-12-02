@@ -31,41 +31,61 @@ class AppAutoMuteService : AccessibilityService() {
     private var pendingExitRunnable: Runnable? = null
 
     private var activeMutedPackage: String? = null
-    private var isVolumeReceiverRegistered: Boolean = false
+        set(value) {
+            field = value
+            AppAutoMuteRuntimeState.setActiveMutedPackage(value)
+        }
+
+    private var isReceiversRegistered: Boolean = false
 
     private var cachedImePackages: Set<String> = emptySet()
     private var cachedLauncherPackages: Set<String> = emptySet()
     private var cachedLaunchableAppPackages: Set<String> = emptySet()
     private var lastPackageCacheRefreshMs: Long = 0L
 
-    private val volumeLockReceiver = object : BroadcastReceiver() {
+    private val systemEventReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action != ACTION_VOLUME_CHANGED) return
-            val streamType = intent.getIntExtra(EXTRA_VOLUME_STREAM_TYPE, AudioManager.STREAM_MUSIC)
-            if (streamType != AudioManager.STREAM_MUSIC) return
+            when (intent?.action) {
+                ACTION_VOLUME_CHANGED -> {
+                    val streamType = intent.getIntExtra(EXTRA_VOLUME_STREAM_TYPE, AudioManager.STREAM_MUSIC)
+                    if (streamType != AudioManager.STREAM_MUSIC) return
+                    if (activeMutedPackage == null) return
 
-            if (activeMutedPackage == null) return
+                    val config = store.loadConfig()
+                    if (!config.enabled || activeMutedPackage !in config.selectedPackages) {
+                        return
+                    }
 
-            val config = store.loadConfig()
-            if (!config.enabled || activeMutedPackage !in config.selectedPackages) {
-                return
-            }
+                    // Paksa kekalkan Media pada 0% walaupun butang volume fizikal ditekan
+                    enforceZeroMediaIfNeeded()
+                }
 
-            // Paksa kekalkan Media pada 0% walaupun butang volume fizikal ditekan
-            val currentMedia = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-            if (currentMedia > 0) {
-                muteMediaVolume()
+                Intent.ACTION_SCREEN_ON -> {
+                    // Semak sekali sahaja apabila skrin dihidupkan (tiada aktiviti masa skrin padam)
+                    evaluateCurrentScreen(fallbackEventPkg = null)
+                }
             }
         }
     }
 
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key != KEY_ENABLED && key != KEY_PACKAGES && key != KEY_EXIT_MEDIA_PERCENT) {
+        if (key != AppAutoMuteStore.KEY_ENABLED &&
+            key != AppAutoMuteStore.KEY_PACKAGES &&
+            key != AppAutoMuteStore.KEY_EXIT_MEDIA_PERCENT &&
+            key != AppAutoMuteStore.KEY_FOREGROUND_KEEP_ALIVE
+        ) {
             return@OnSharedPreferenceChangeListener
         }
 
         val config = store.loadConfig()
         val currentlyMutedPkg = activeMutedPackage
+
+        if (key == AppAutoMuteStore.KEY_ENABLED ||
+            key == AppAutoMuteStore.KEY_FOREGROUND_KEEP_ALIVE ||
+            key == AppAutoMuteStore.KEY_PACKAGES
+        ) {
+            AutoMuteKeepAliveService.sync(applicationContext)
+        }
 
         if (!config.enabled || (currentlyMutedPkg != null && currentlyMutedPkg !in config.selectedPackages)) {
             cancelPendingExit()
@@ -74,11 +94,10 @@ class AppAutoMuteService : AccessibilityService() {
                 restoreMediaVolumeToMinimum(config.safeExitMediaPercent)
             }
         } else if (config.enabled && currentlyMutedPkg == null) {
-            // Jika suis baru dihidupkan dan salah satu app terpilih sedang terbuka di skrin
             val visibleSelected = findVisibleSelectedPackage(config.selectedPackages)
             if (visibleSelected != null) {
                 activeMutedPackage = visibleSelected
-                muteMediaVolume()
+                enforceZeroMediaIfNeeded()
             }
         }
     }
@@ -89,11 +108,15 @@ class AppAutoMuteService : AccessibilityService() {
         store = AppAutoMuteStore(appContext)
         repository = VolumeRepository(appContext)
         audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs = appContext.getSharedPreferences(AppAutoMuteStore.PREFS_NAME, Context.MODE_PRIVATE)
 
         refreshPackageCaches(force = true)
         prefs.registerOnSharedPreferenceChangeListener(prefsListener)
-        registerVolumeLockReceiver()
+        registerSystemReceivers()
+
+        AppAutoMuteRuntimeState.setAccessibilityConnected(true)
+        AutoMuteKeepAliveService.sync(appContext)
+        evaluateCurrentScreen(fallbackEventPkg = null)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -105,6 +128,18 @@ class AppAutoMuteService : AccessibilityService() {
             return
         }
 
+        val eventPkg = if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            event.packageName?.toString()?.trim()
+        } else {
+            null
+        }
+
+        evaluateCurrentScreen(fallbackEventPkg = eventPkg)
+    }
+
+    private fun evaluateCurrentScreen(fallbackEventPkg: String?) {
+        if (!::store.isInitialized) return
+
         val config = store.loadConfig()
         if (!config.enabled || config.selectedPackages.isEmpty()) {
             cancelPendingExit()
@@ -112,7 +147,7 @@ class AppAutoMuteService : AccessibilityService() {
             return
         }
 
-        // 1. Semak dahulu tetingkap aplikasi sebenar di skrin supaya overlay sistem/volume tidak mencetuskan keluar palsu
+        // 1. Semak tetingkap aplikasi sebenar + rootInActiveWindow (elak terlepas buka dari Recents)
         val visibleSelected = findVisibleSelectedPackage(config.selectedPackages)
         if (visibleSelected != null) {
             cancelPendingExit()
@@ -123,28 +158,24 @@ class AppAutoMuteService : AccessibilityService() {
             return
         }
 
-        // 2. Semak nama pakej daripada event jika jenis TYPE_WINDOW_STATE_CHANGED
-        val eventPkg = if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            event.packageName?.toString()?.trim()
-        } else {
-            null
-        }
-
-        if (!eventPkg.isNullOrBlank() && eventPkg in config.selectedPackages) {
+        // 2. Semak nama pakej terus daripada event TYPE_WINDOW_STATE_CHANGED
+        if (!fallbackEventPkg.isNullOrBlank() && fallbackEventPkg in config.selectedPackages) {
             cancelPendingExit()
-            if (activeMutedPackage != eventPkg) {
-                activeMutedPackage = eventPkg
+            if (activeMutedPackage != fallbackEventPkg) {
+                activeMutedPackage = fallbackEventPkg
             }
             enforceZeroMediaIfNeeded()
             return
         }
 
-        // Jika belum berada dalam mana-mana app yang disenyapkan, tiada tindakan pemulihan diperlukan
+        // Jika belum berada dalam mana-mana app bertanda, tidak perlu pulihkan
         if (activeMutedPackage == null) return
 
-        // 3. Tentukan pakej aplikasi aktif sebenar (bukan overlay / papan kekunci / panel volume)
-        val activeAppPkg = resolveActiveApplicationPackage(fallbackEventPkg = eventPkg, config = config)
-            ?: return
+        // 3. Tentukan pakej aplikasi aktif sebenar (abaikan overlay / papan kekunci / panel volume)
+        val activeAppPkg = resolveActiveApplicationPackage(
+            fallbackEventPkg = fallbackEventPkg,
+            config = config
+        ) ?: return
 
         if (activeAppPkg in config.selectedPackages) {
             cancelPendingExit()
@@ -153,7 +184,7 @@ class AppAutoMuteService : AccessibilityService() {
             return
         }
 
-        // 4. Jadualkan pengesahan keluar dengan lengah (debounce) untuk elak lompatan palsu semasa peralihan skrin
+        // 4. Sahkan keluar dengan lengah (debounce) untuk elak lompatan palsu semasa peralihan skrin
         scheduleExitRestore(config.safeExitMediaPercent)
     }
 
@@ -162,14 +193,24 @@ class AppAutoMuteService : AccessibilityService() {
         activeMutedPackage = null
     }
 
+    override fun onUnbind(intent: Intent?): Boolean {
+        cleanupRuntime()
+        return super.onUnbind(intent)
+    }
+
     override fun onDestroy() {
+        cleanupRuntime()
+        super.onDestroy()
+    }
+
+    private fun cleanupRuntime() {
         cancelPendingExit()
-        unregisterVolumeLockReceiver()
+        unregisterSystemReceivers()
         if (::prefs.isInitialized) {
             prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
         }
         activeMutedPackage = null
-        super.onDestroy()
+        AppAutoMuteRuntimeState.setAccessibilityConnected(false)
     }
 
     private fun scheduleExitRestore(targetPercent: Int) {
@@ -205,6 +246,16 @@ class AppAutoMuteService : AccessibilityService() {
     }
 
     private fun findVisibleSelectedPackage(selectedPackages: Set<String>): String? {
+        // Semak rootInActiveWindow dahulu (sangat pantas & tepat apabila balik daripada Recents)
+        val rootPkg = try {
+            rootInActiveWindow?.packageName?.toString()?.trim()
+        } catch (_: Exception) {
+            null
+        }
+        if (!rootPkg.isNullOrBlank() && rootPkg in selectedPackages) {
+            return rootPkg
+        }
+
         val currentWindows = try {
             windows
         } catch (_: Exception) {
@@ -238,6 +289,15 @@ class AppAutoMuteService : AccessibilityService() {
         fallbackEventPkg: String?,
         config: AppAutoMuteConfig
     ): String? {
+        val rootPkg = try {
+            rootInActiveWindow?.packageName?.toString()?.trim()
+        } catch (_: Exception) {
+            null
+        }
+        if (!rootPkg.isNullOrBlank() && !isIgnoredOverlayOrIme(rootPkg, config.selectedPackages)) {
+            return rootPkg
+        }
+
         val currentWindows = try {
             windows
         } catch (_: Exception) {
@@ -292,6 +352,9 @@ class AppAutoMuteService : AccessibilityService() {
 
     private fun restoreMediaVolumeToMinimum(targetPercent: Int) {
         try {
+            val clampedTarget = targetPercent.coerceIn(0, 100)
+            if (clampedTarget <= 0) return
+
             val currentState = repository.getStreamVolumeState(StreamCategory.MEDIA)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && currentState.isMuted) {
                 try {
@@ -305,10 +368,9 @@ class AppAutoMuteService : AccessibilityService() {
                 }
             }
 
-            // Pastikan paras Media sekurang-kurangnya pada paras minimum yang ditetapkan (lalai 80%)
             val refreshedState = repository.getStreamVolumeState(StreamCategory.MEDIA)
-            if (refreshedState.percentage < targetPercent) {
-                repository.setStreamPercentage(StreamCategory.MEDIA, targetPercent)
+            if (refreshedState.percentage < clampedTarget) {
+                repository.setStreamPercentage(StreamCategory.MEDIA, clampedTarget)
             }
         } catch (e: Exception) {
             Log.e(TAG, "Gagal memulihkan saluran Media ke $targetPercent%", e)
@@ -321,7 +383,7 @@ class AppAutoMuteService : AccessibilityService() {
 
         refreshPackageCaches(force = false)
 
-        // Skrin utama (Launcher) bukan overlay — ia menandakan pengguna benar-benar keluar app
+        // Skrin utama (Launcher) menandakan pengguna benar-benar keluar app
         if (packageName in cachedLauncherPackages) return false
 
         if (packageName in ALWAYS_IGNORED_OVERLAY_PACKAGES) return true
@@ -380,38 +442,37 @@ class AppAutoMuteService : AccessibilityService() {
             pm.queryIntentActivities(intent, 0)
         }
 
-    private fun registerVolumeLockReceiver() {
-        if (isVolumeReceiverRegistered) return
+    private fun registerSystemReceivers() {
+        if (isReceiversRegistered) return
         try {
-            val filter = IntentFilter(ACTION_VOLUME_CHANGED)
+            val filter = IntentFilter().apply {
+                addAction(ACTION_VOLUME_CHANGED)
+                addAction(Intent.ACTION_SCREEN_ON)
+            }
             ContextCompat.registerReceiver(
                 this,
-                volumeLockReceiver,
+                systemEventReceiver,
                 filter,
                 ContextCompat.RECEIVER_NOT_EXPORTED
             )
-            isVolumeReceiverRegistered = true
+            isReceiversRegistered = true
         } catch (e: Exception) {
-            Log.e(TAG, "Gagal mendaftar pemantau kunci volume", e)
+            Log.e(TAG, "Gagal mendaftar pemantau sistem", e)
         }
     }
 
-    private fun unregisterVolumeLockReceiver() {
-        if (!isVolumeReceiverRegistered) return
+    private fun unregisterSystemReceivers() {
+        if (!isReceiversRegistered) return
         try {
-            unregisterReceiver(volumeLockReceiver)
+            unregisterReceiver(systemEventReceiver)
         } catch (_: IllegalArgumentException) {
             // Abaikan jika sudah dinyahdaftar
         }
-        isVolumeReceiverRegistered = false
+        isReceiversRegistered = false
     }
 
     companion object {
         private const val TAG = "AppAutoMuteService"
-        private const val PREFS_NAME = "volume_master_prefs"
-        private const val KEY_ENABLED = "app_auto_mute_enabled"
-        private const val KEY_EXIT_MEDIA_PERCENT = "app_auto_mute_exit_media_percent"
-        private const val KEY_PACKAGES = "app_auto_mute_packages"
         private const val ACTION_VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"
         private const val EXTRA_VOLUME_STREAM_TYPE = "android.media.EXTRA_VOLUME_STREAM_TYPE"
         private const val EXIT_CONFIRM_DELAY_MS = 650L

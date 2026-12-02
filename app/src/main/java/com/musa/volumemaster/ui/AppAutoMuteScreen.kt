@@ -23,16 +23,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Android
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -75,7 +78,9 @@ import kotlin.math.roundToInt
 @Composable
 fun AppAutoMuteScreen(
     config: AppAutoMuteConfig,
-    isAccessibilityEnabled: Boolean,
+    isAccessibilitySettingEnabled: Boolean,
+    isAccessibilityServiceConnected: Boolean,
+    isKeepAliveRunning: Boolean,
     installedApps: List<InstalledAppInfo>,
     isLoadingApps: Boolean,
     searchQuery: String,
@@ -83,6 +88,7 @@ fun AppAutoMuteScreen(
     onEnsureAppsLoaded: () -> Unit,
     onRefreshApps: () -> Unit,
     onToggleEnabled: (Boolean) -> Unit,
+    onToggleForegroundKeepAlive: (Boolean) -> Unit,
     onPreviewExitPercent: (Int) -> Unit,
     onCommitExitPercent: () -> Unit,
     onToggleAppPackage: (String) -> Unit,
@@ -159,24 +165,26 @@ fun AppAutoMuteScreen(
             }
         }
 
-        // 2. Banner Status Servis Kebolehcapaian
+        // 2. Banner Status Sebenar Servis Kebolehcapaian
         item {
             AccessibilityStatusCard(
-                isEnabled = isAccessibilityEnabled,
+                isSettingEnabled = isAccessibilitySettingEnabled,
+                isServiceConnected = isAccessibilityServiceConnected,
                 onOpenAccessibility = { PermissionHelper.openAccessibilitySettings(context) },
                 onOpenAppInfo = { PermissionHelper.openAppDetailsSettings(context) }
             )
         }
 
-        // 3. Kad Kawalan Utama + Slider Minimum Media Keluar (80% - 100%)
+        // 3. Kad Kawalan Utama + Suis Foreground Ringan + Slider Paras Media Keluar (0% - 100%)
         item {
+            val isFullyActive = config.enabled && isAccessibilityServiceConnected
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
                     .border(
                         1.dp,
-                        if (config.enabled && isAccessibilityEnabled) NeonCyan.copy(alpha = 0.45f) else BorderDark,
+                        if (isFullyActive) NeonCyan.copy(alpha = 0.45f) else BorderDark,
                         RoundedCornerShape(18.dp)
                     ),
                 color = SurfaceCard
@@ -187,6 +195,7 @@ fun AppAutoMuteScreen(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    // Suis Utama Auto Senyap Media
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -242,6 +251,81 @@ fun AppAutoMuteScreen(
                         )
                     }
 
+                    HorizontalDivider(color = BorderDark.copy(alpha = 0.7f))
+
+                    // Suis Mod Kekal Aktif (Foreground Jimat Bateri)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(EmeraldGlow.copy(alpha = 0.14f))
+                                    .border(1.dp, EmeraldGlow.copy(alpha = 0.35f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Bolt,
+                                    contentDescription = null,
+                                    tint = EmeraldGlow,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "Mod Kekal Aktif (Foreground)",
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = TextPrimary
+                                    )
+                                }
+                                Text(
+                                    text = when {
+                                        isKeepAliveRunning ->
+                                            "Aktif di bar notifikasi • Tanpa WakeLock & tanpa imbasan berulang."
+                                        config.foregroundKeepAlive && !config.enabled ->
+                                            "Menunggu suis Auto Senyap Media dihidupkan."
+                                        else ->
+                                            "Elak sistem telefon bekukan servis. Ringan bateri (tiada WakeLock/polling)."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (isKeepAliveRunning) EmeraldGlow else TextSecondary,
+                                    fontSize = 11.sp,
+                                    lineHeight = 14.sp
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        Switch(
+                            checked = config.foregroundKeepAlive,
+                            onCheckedChange = onToggleForegroundKeepAlive,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color(0xFF022014),
+                                checkedTrackColor = EmeraldGlow,
+                                uncheckedThumbColor = TextSecondary,
+                                uncheckedTrackColor = SurfaceVariantDark,
+                                uncheckedBorderColor = BorderDark
+                            )
+                        )
+                    }
+
+                    HorizontalDivider(color = BorderDark.copy(alpha = 0.7f))
+
+                    // Slider Paras Media Selepas Keluar (0% - 100%, lalai 80%)
+                    val exitPercent = config.safeExitMediaPercent
                     Column {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -249,24 +333,24 @@ fun AppAutoMuteScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Paras Media Selepas Keluar (Min 80%)",
+                                text = "Paras Media Selepas Keluar",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = TextSecondary
                             )
                             Text(
-                                text = "${config.safeExitMediaPercent}%",
+                                text = "$exitPercent%",
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                 color = NeonCyan
                             )
                         }
 
                         Slider(
-                            value = config.safeExitMediaPercent.toFloat(),
+                            value = exitPercent.toFloat(),
                             onValueChange = { onPreviewExitPercent(it.roundToInt()) },
                             onValueChangeFinished = onCommitExitPercent,
                             valueRange = AppAutoMuteConfig.MIN_EXIT_MEDIA_PERCENT.toFloat()..
                                 AppAutoMuteConfig.MAX_EXIT_MEDIA_PERCENT.toFloat(),
-                            steps = 3, // 80%, 85%, 90%, 95%, 100%
+                            steps = 19, // Selang 5% (0% hingga 100%)
                             colors = SliderDefaults.colors(
                                 thumbColor = NeonCyan,
                                 activeTrackColor = NeonCyan,
@@ -275,8 +359,13 @@ fun AppAutoMuteScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
 
+                        val exitDescription = when (exitPercent) {
+                            0 -> "Bila buka app bertanda, bunyi Media dikunci pada 0%. Bila keluar, paras Media tidak dinaikkan secara automatik."
+                            100 -> "Bila buka app bertanda, bunyi Media dikunci pada 0%. Bila keluar, Media terus dinaikkan ke paras penuh 100%."
+                            else -> "Bila buka app bertanda, bunyi Media dikunci pada 0%. Bila keluar, Media dipulihkan ke sekurang-kurangnya $exitPercent%."
+                        }
                         Text(
-                            text = "Bila buka app bertanda, bunyi Media terus ke 0%. Bila keluar, Media kembali sekurang-kurangnya ke ${config.safeExitMediaPercent}%.",
+                            text = exitDescription,
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary,
                             fontSize = 11.sp,
@@ -436,17 +525,25 @@ fun AppAutoMuteScreen(
 
 @Composable
 private fun AccessibilityStatusCard(
-    isEnabled: Boolean,
+    isSettingEnabled: Boolean,
+    isServiceConnected: Boolean,
     onOpenAccessibility: () -> Unit,
     onOpenAppInfo: () -> Unit
 ) {
-    val accent = if (isEnabled) EmeraldGlow else AmberGlow
+    val isLive = isSettingEnabled && isServiceConnected
+    val isSleeping = isSettingEnabled && !isServiceConnected
+    val accent = when {
+        isLive -> EmeraldGlow
+        isSleeping -> RoseGlow
+        else -> AmberGlow
+    }
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(16.dp)),
-        color = if (isEnabled) EmeraldGlow.copy(alpha = 0.1f) else SurfaceCard
+        color = if (isLive) EmeraldGlow.copy(alpha = 0.1f) else SurfaceCard
     ) {
         Column(
             modifier = Modifier
@@ -456,7 +553,11 @@ private fun AccessibilityStatusCard(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = if (isEnabled) Icons.Default.CheckCircle else Icons.Default.AccessibilityNew,
+                    imageVector = when {
+                        isLive -> Icons.Default.CheckCircle
+                        isSleeping -> Icons.Default.Warning
+                        else -> Icons.Default.AccessibilityNew
+                    },
                     contentDescription = null,
                     tint = accent,
                     modifier = Modifier.size(20.dp)
@@ -464,19 +565,22 @@ private fun AccessibilityStatusCard(
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (isEnabled) {
-                            "Servis Kebolehcapaian Aktif"
-                        } else {
-                            "Servis Kebolehcapaian Belum Aktif"
+                        text = when {
+                            isLive -> "Servis Kebolehcapaian Aktif & Bersambung"
+                            isSleeping -> "Servis Kebolehcapaian Terhenti / Tidur"
+                            else -> "Servis Kebolehcapaian Belum Aktif"
                         },
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                         color = TextPrimary
                     )
                     Text(
-                        text = if (isEnabled) {
-                            "Pengesanan buka/keluar aplikasi beroperasi secara masa nyata tanpa guna bateri berlebihan."
-                        } else {
-                            "Diperlukan untuk mengesan aplikasi yang dibuka. Bagi Android 13+, buka Info App > menu 3 titik > 'Benarkan tetapan terhad' jika suis disekat."
+                        text = when {
+                            isLive ->
+                                "Pengesanan buka/keluar aplikasi sedang bersambung secara masa nyata."
+                            isSleeping ->
+                                "Suis di tetapan masih ON tetapi sistem menghentikan servis. Matikan dan hidupkan semula suis Kebolehcapaian, serta aktifkan Mod Kekal Aktif."
+                            else ->
+                                "Diperlukan untuk mengesan aplikasi dibuka. Bagi Android 13+, buka Info App > menu 3 titik > 'Benarkan tetapan terhad' jika suis disekat."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary,
@@ -486,7 +590,7 @@ private fun AccessibilityStatusCard(
                 }
             }
 
-            if (!isEnabled) {
+            if (!isLive) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -502,7 +606,7 @@ private fun AccessibilityStatusCard(
                         )
                     ) {
                         Text(
-                            text = "Aktifkan Servis",
+                            text = if (isSleeping) "Sambung Semula" else "Aktifkan Servis",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             maxLines = 1
                         )

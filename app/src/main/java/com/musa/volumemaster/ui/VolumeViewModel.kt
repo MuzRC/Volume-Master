@@ -6,7 +6,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.musa.volumemaster.automute.AppAutoMuteConfig
+import com.musa.volumemaster.automute.AppAutoMuteRuntimeState
 import com.musa.volumemaster.automute.AppAutoMuteStore
+import com.musa.volumemaster.automute.AutoMuteKeepAliveService
 import com.musa.volumemaster.automute.InstalledAppInfo
 import com.musa.volumemaster.automute.InstalledAppLoader
 import com.musa.volumemaster.data.PermissionHelper
@@ -62,6 +64,10 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
     val uiState: StateFlow<VolumeUiState> = _uiState.asStateFlow()
 
     val updateState: StateFlow<UpdateState> = UpdateStateHolder.state
+    val isAccessibilityServiceConnected: StateFlow<Boolean> =
+        AppAutoMuteRuntimeState.isAccessibilityServiceConnected
+    val isKeepAliveRunning: StateFlow<Boolean> =
+        AppAutoMuteRuntimeState.isKeepAliveRunning
 
     private var lastPresetAppliedAtMs: Long = 0L
     private var hasLoadedAppsOnce: Boolean = false
@@ -78,6 +84,11 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
         val alarmConfig = alarmScheduleStore.loadConfig()
         val boostActive = alarmScheduleStore.isBoostActive()
         val autoMuteConfig = appAutoMuteStore.loadConfig()
+
+        // Selaraskan servis kekal aktif apabila app dibuka (mengikut tetapan pengguna)
+        if (autoMuteConfig.enabled && autoMuteConfig.foregroundKeepAlive) {
+            AutoMuteKeepAliveService.sync(appContext)
+        }
 
         _uiState.update {
             it.copy(
@@ -96,11 +107,13 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
     fun refreshPermissionStatus() {
         val permissions = PermissionHelper.getStatus(appContext)
         val boostActive = alarmScheduleStore.isBoostActive()
+        val autoMuteConfig = appAutoMuteStore.loadConfig()
         _uiState.update {
             it.copy(
                 isDndGranted = permissions.isDndGranted,
                 permissionStatus = permissions,
-                isAlarmBoostActive = boostActive
+                isAlarmBoostActive = boostActive,
+                appAutoMuteConfig = autoMuteConfig
             )
         }
     }
@@ -307,6 +320,8 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
     fun toggleAppAutoMute(enabled: Boolean) {
         val updated = _uiState.value.appAutoMuteConfig.copy(enabled = enabled)
         appAutoMuteStore.saveConfig(updated)
+        AutoMuteKeepAliveService.sync(appContext)
+
         val hasAccessibility = PermissionHelper.isAccessibilityServiceEnabled(appContext)
         _uiState.update {
             it.copy(
@@ -324,6 +339,29 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun toggleAppAutoMuteForeground(enabled: Boolean) {
+        val current = _uiState.value.appAutoMuteConfig
+        val updated = current.copy(foregroundKeepAlive = enabled)
+        appAutoMuteStore.saveConfig(updated)
+        val synced = AutoMuteKeepAliveService.sync(appContext)
+
+        _uiState.update {
+            it.copy(
+                appAutoMuteConfig = updated,
+                userMessage = when {
+                    enabled && !updated.enabled ->
+                        "Mod Kekal Aktif disimpan. Hidupkan suis Auto Senyap Media untuk mula berjalan."
+                    enabled && synced ->
+                        "Mod Kekal Aktif (Foreground) dihidupkan — ringan bateri tanpa WakeLock."
+                    enabled && !synced ->
+                        "Gagal memulakan Mod Kekal Aktif. Semak izin Notifikasi di Tetapan."
+                    else ->
+                        "Mod Kekal Aktif (Foreground) dimatikan."
+                }
+            )
+        }
+    }
+
     fun previewExitMediaPercent(percent: Int) {
         val clamped = percent.coerceIn(
             AppAutoMuteConfig.MIN_EXIT_MEDIA_PERCENT,
@@ -335,11 +373,8 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun commitExitMediaPercent() {
-        val current = _uiState.value.appAutoMuteConfig
-        appAutoMuteStore.saveConfig(current)
-        _uiState.update {
-            it.copy(userMessage = "Paras Media selepas keluar ditetapkan ke minimum ${current.safeExitMediaPercent}%.")
-        }
+        // Simpan secara senyap tanpa pop-up snackbar menutup senarai aplikasi di bawah
+        appAutoMuteStore.saveConfig(_uiState.value.appAutoMuteConfig)
     }
 
     fun toggleMutedAppPackage(packageName: String) {
@@ -352,6 +387,9 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
         }
         val updated = current.copy(selectedPackages = nextSet)
         appAutoMuteStore.saveConfig(updated)
+        if (updated.enabled && updated.foregroundKeepAlive) {
+            AutoMuteKeepAliveService.sync(appContext)
+        }
         _uiState.update { it.copy(appAutoMuteConfig = updated) }
     }
 
@@ -360,6 +398,9 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
         if (current.selectedPackages.isEmpty()) return
         val updated = current.copy(selectedPackages = emptySet())
         appAutoMuteStore.saveConfig(updated)
+        if (updated.enabled && updated.foregroundKeepAlive) {
+            AutoMuteKeepAliveService.sync(appContext)
+        }
         _uiState.update {
             it.copy(
                 appAutoMuteConfig = updated,

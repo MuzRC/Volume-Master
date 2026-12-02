@@ -14,7 +14,7 @@ class AppAutoMuteStore(context: Context) {
 
         val exitPercent = prefs.getInt(
             KEY_EXIT_MEDIA_PERCENT,
-            AppAutoMuteConfig.MIN_EXIT_MEDIA_PERCENT
+            AppAutoMuteConfig.DEFAULT_EXIT_MEDIA_PERCENT
         ).coerceIn(
             AppAutoMuteConfig.MIN_EXIT_MEDIA_PERCENT,
             AppAutoMuteConfig.MAX_EXIT_MEDIA_PERCENT
@@ -22,6 +22,7 @@ class AppAutoMuteStore(context: Context) {
 
         return AppAutoMuteConfig(
             enabled = prefs.getBoolean(KEY_ENABLED, false),
+            foregroundKeepAlive = prefs.getBoolean(KEY_FOREGROUND_KEEP_ALIVE, false),
             exitMediaPercent = exitPercent,
             selectedPackages = rawPackages
         )
@@ -30,6 +31,7 @@ class AppAutoMuteStore(context: Context) {
     fun saveConfig(config: AppAutoMuteConfig) {
         prefs.edit().apply {
             putBoolean(KEY_ENABLED, config.enabled)
+            putBoolean(KEY_FOREGROUND_KEEP_ALIVE, config.foregroundKeepAlive)
             putInt(KEY_EXIT_MEDIA_PERCENT, config.safeExitMediaPercent)
             putStringSet(KEY_PACKAGES, config.selectedPackages.toSet())
             apply()
@@ -37,9 +39,10 @@ class AppAutoMuteStore(context: Context) {
     }
 
     companion object {
-        private const val PREFS_NAME = "volume_master_prefs"
-        private const val KEY_ENABLED = "app_auto_mute_enabled"
-        private const val KEY_EXIT_MEDIA_PERCENT = "app_auto_mute_exit_media_percent"
-        private const val KEY_PACKAGES = "app_auto_mute_packages"
+        const val PREFS_NAME = "volume_master_prefs"
+        const val KEY_ENABLED = "app_auto_mute_enabled"
+        const val KEY_FOREGROUND_KEEP_ALIVE = "app_auto_mute_fg_keep_alive"
+        const val KEY_EXIT_MEDIA_PERCENT = "app_auto_mute_exit_media_percent"
+        const val KEY_PACKAGES = "app_auto_mute_packages"
     }
 }

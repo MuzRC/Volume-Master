@@ -94,6 +94,10 @@ class MainActivity : ComponentActivity() {
 
     private fun handleNavigationIntent(intent: Intent?) {
         if (intent == null) return
+        if (intent.getBooleanExtra(EXTRA_OPEN_AUTO_MUTE_TAB, false)) {
+            viewModel.selectTab(VolumeViewModel.TAB_AUTO_MUTE)
+            intent.removeExtra(EXTRA_OPEN_AUTO_MUTE_TAB)
+        }
         if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS_TAB, false)) {
             viewModel.selectTab(VolumeViewModel.TAB_SETTINGS)
             intent.removeExtra(EXTRA_OPEN_SETTINGS_TAB)
@@ -107,6 +111,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val ACTION_VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"
         const val EXTRA_OPEN_SETTINGS_TAB = "extra_open_settings_tab"
+        const val EXTRA_OPEN_AUTO_MUTE_TAB = "extra_open_auto_mute_tab"
         const val EXTRA_AUTO_INSTALL_APK = "extra_auto_install_apk"
     }
 }

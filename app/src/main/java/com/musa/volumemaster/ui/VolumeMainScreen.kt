@@ -90,10 +90,12 @@ fun VolumeMainScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+    val isAccessibilityConnected by viewModel.isAccessibilityServiceConnected.collectAsStateWithLifecycle()
+    val isKeepAliveRunning by viewModel.isKeepAliveRunning.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     val showAutoAppBadge = uiState.appAutoMuteConfig.enabled &&
-        !uiState.permissionStatus.isAccessibilityEnabled
+        (!uiState.permissionStatus.isAccessibilityEnabled || !isAccessibilityConnected)
 
     val showSettingsBadge = updateState is UpdateState.UpdateAvailable ||
         updateState is UpdateState.ReadyToInstall ||
@@ -257,7 +259,6 @@ fun VolumeMainScreen(
         ) {
             when (uiState.activeTab) {
                 VolumeViewModel.TAB_STREAMS -> {
-                    // TAB 0: DASHBOARD SALURAN AUDIO
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -380,7 +381,6 @@ fun VolumeMainScreen(
                 }
 
                 VolumeViewModel.TAB_PROFILES -> {
-                    // TAB 1: KONFIGURASI PROFIL BUNYI
                     VolumeSettingsScreen(
                         presetConfig = uiState.presetConfig,
                         onPreviewConfig = { viewModel.previewPresetConfig(it) },
@@ -390,10 +390,11 @@ fun VolumeMainScreen(
                 }
 
                 VolumeViewModel.TAB_AUTO_MUTE -> {
-                    // TAB 2: AUTO SENYAP APP (MEDIA SAHAJA)
                     AppAutoMuteScreen(
                         config = uiState.appAutoMuteConfig,
-                        isAccessibilityEnabled = uiState.permissionStatus.isAccessibilityEnabled,
+                        isAccessibilitySettingEnabled = uiState.permissionStatus.isAccessibilityEnabled,
+                        isAccessibilityServiceConnected = isAccessibilityConnected,
+                        isKeepAliveRunning = isKeepAliveRunning,
                         installedApps = uiState.installedApps,
                         isLoadingApps = uiState.isLoadingApps,
                         searchQuery = uiState.appSearchQuery,
@@ -401,6 +402,7 @@ fun VolumeMainScreen(
                         onEnsureAppsLoaded = { viewModel.ensureAppsLoaded() },
                         onRefreshApps = { viewModel.refreshInstalledApps() },
                         onToggleEnabled = { viewModel.toggleAppAutoMute(it) },
+                        onToggleForegroundKeepAlive = { viewModel.toggleAppAutoMuteForeground(it) },
                         onPreviewExitPercent = { viewModel.previewExitMediaPercent(it) },
                         onCommitExitPercent = { viewModel.commitExitMediaPercent() },
                         onToggleAppPackage = { viewModel.toggleMutedAppPackage(it) },
@@ -411,7 +413,6 @@ fun VolumeMainScreen(
                 }
 
                 else -> {
-                    // TAB 3: TETAPAN (JADUAL PENGGERA, KEMASKINI & SEMAKAN KEBENARAN)
                     AppSettingsScreen(
                         permissionStatus = uiState.permissionStatus,
                         updateState = updateState,
