@@ -1,0 +1,12 @@
+{
+  "versionCode": 36,
+  "versionName": "1.0.36",
+  "latestVersion": "1.0.36",
+  "fileName": "VolumeMaster-v1.0.36-signed.apk",
+  "apkUrl": "https://github.com/MuzRC/Volume-Master/releases/download/v1.0.36/VolumeMaster-v1.0.36-signed.apk",
+  "downloadUrl": "https://github.com/MuzRC/Volume-Master/releases/download/v1.0.36/VolumeMaster-v1.0.36-signed.apk",
+  "size": 1052043,
+  "sha256": "d84e494ecd3d0f6e02dfd4738ededa7a1bb0c6226603a9dc9a7edced997545ec",
+  "releaseNotes": "- Add files via upload\n- Refactor GitHub Actions workflow for VolumeMaster\n- Add files via upload\n- Delete gradle directory\n- Delete app directory\n- Update .gitignore to include and exclude files\n- Update Gradle setup and build process in workflow\n- Delete .env.example\n- Delete metadata.json\n- Delete .aistudio/artifacts/brain/85f05fa6-479c-4dda-8405-e810ab079d31 directory",
+  "updatedAt": "2026-12-02"
+}
