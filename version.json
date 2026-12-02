@@ -1,12 +1,12 @@
 {
-  "versionCode": 44,
-  "versionName": "1.0.44",
-  "latestVersion": "1.0.44",
-  "fileName": "VolumeMaster-v1.0.44-signed.apk",
-  "apkUrl": "https://github.com/MuzRC/Volume-Master/releases/download/v1.0.44/VolumeMaster-v1.0.44-signed.apk",
-  "downloadUrl": "https://github.com/MuzRC/Volume-Master/releases/download/v1.0.44/VolumeMaster-v1.0.44-signed.apk",
-  "size": 1306051,
-  "sha256": "dc20f0740c413b73999de5f41af636e4a3d1da7cd9ddf30ce36999530ca1870b",
-  "releaseNotes": "- Kemas kini aplikasi kepada versi baharu (v1.0.42).\n- Penambahbaikan prestasi dan kestabilan sistem secara keseluruhan.",
+  "versionCode": 49,
+  "versionName": "1.0.49",
+  "latestVersion": "1.0.49",
+  "fileName": "VolumeMaster-v1.0.49-signed.apk",
+  "apkUrl": "https://github.com/MuzRC/Volume-Master/releases/download/v1.0.49/VolumeMaster-v1.0.49-signed.apk",
+  "downloadUrl": "https://github.com/MuzRC/Volume-Master/releases/download/v1.0.49/VolumeMaster-v1.0.49-signed.apk",
+  "size": 1133963,
+  "sha256": "59fa46c3c6218dd52baa2b615d956f6ff3ec3736b351d91e560770d40e7c282f",
+  "releaseNotes": "- Membuang ciri senyap automatik aplikasi yang tidak lagi diperlukan untuk pengalaman penggunaan yang lebih kemas.\n- Mengemas kini aplikasi ke versi terkini (v1.0.44) dengan pelbagai penambahbaikan prestasi.",
   "updatedAt": "2026-12-02"
 }
