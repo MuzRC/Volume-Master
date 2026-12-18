@@ -2,17 +2,30 @@ name: Build VolumeMaster Release APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
 
 permissions:
   contents: write
 
+# Paksa semua actions guna Node.js 24 untuk hilangkan amaran deprecation
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+concurrency:
+  group: volumemaster-release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build-release:
     name: Build, Version & Publish VolumeMaster
     runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' &&
+       github.actor != 'github-actions[bot]' &&
+       !contains(github.event.head_commit.message, '[skip ci]'))
 
     steps:
       - name: 1. Checkout Repository
@@ -45,14 +58,14 @@ jobs:
           echo "Versi APK Dijana: v$APP_VERSION (Build Code: $TOTAL_COMMITS)"
 
           python3 - << 'EOF'
-          import json, os, subprocess, urllib.request
+          import json, os, re, subprocess, urllib.request
 
           app_ver = os.environ["APP_VERSION"]
           api_key = os.environ.get("GEMINI_API_KEY", "").strip()
 
           try:
               last_tag = subprocess.check_output(
-                  ["git", "describe", "--tags", "--abbrev=0"],
+                  ["git", "describe", "--tags", "--match", "v*", "--abbrev=0"],
                   stderr=subprocess.DEVNULL
               ).decode().strip()
               raw_logs = subprocess.check_output(
@@ -62,6 +75,19 @@ jobs:
               raw_logs = subprocess.check_output(
                   ["git", "log", "-10", "--pretty=format:- %s"]
               ).decode().strip()
+
+          if raw_logs:
+              cleaned_lines = []
+              for line in raw_logs.splitlines():
+                  cleaned = re.sub(
+                      r"\s*\[(build-apk|build-patch|skip ci)\]\s*",
+                      " ",
+                      line,
+                      flags=re.IGNORECASE
+                  ).strip()
+                  if cleaned and cleaned != "-":
+                      cleaned_lines.append(cleaned)
+              raw_logs = "\n".join(cleaned_lines)
 
           if not raw_logs:
               raw_logs = "- Penambahbaikan prestasi, kawalan audio dan kestabilan aplikasi."

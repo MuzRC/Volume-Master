@@ -109,19 +109,18 @@ REKOD SENARAI KERJA
 - Menyediakan arahan clone repositori MuzRC/Volume-Master ke Termux.
 - Merekod 8 peraturan kekal dan mengunci struktur projek daripada output tree.
 - Menjalankan semakan penuh Peraturan 8 merentasi 15 fail projek (modul updater, UI tetapan, ViewModel, MainActivity, PermissionHelper, AndroidManifest, file_paths, Gradle, version.json, dan workflow GitHub Actions).
-- Menjana pakej pembaikan penuh bersepadu dalam VolumeMaster_Updater_Lengkap.zip (7 fail kod/konfigurasi + PANDUAN_HANDOFF_AI.txt):
-  * app/src/main/AndroidManifest.xml — tambah ACCESS_NETWORK_STATE dan ACCESS_WIFI_STATE.
-  * app/src/main/res/xml/file_paths.xml — tambah <files-path> untuk folder filesDir/updates (kekalkan <cache-path> untuk keserasian).
-  * app/src/main/java/com/musa/volumemaster/updater/UpdateStateHolder.kt — simpan status ReadyToInstall secara kekal dalam SharedPreferences, jejak status foreground aplikasi, auto-bersih APK lama selepas kemaskini berjaya, dan tambah cooldown anti-pelancaran berganda.
-  * app/src/main/java/com/musa/volumemaster/updater/ApkInstaller.kt — sahkan PackageArchiveInfo & padanan packageName sebelum pemasangan, tambah ClipData URI, dan lancarkan pemasang di Main Thread dengan kawalan cooldown.
-  * app/src/main/java/com/musa/volumemaster/updater/ApkUpdateService.kt — tambah WifiLock, sokongan HTTP Range resume + auto-retry (3 cubaan), simpan APK di filesDir/updates, flush & fsync fail sebelum pengesahan SHA-256, hadkan kadar notifikasi (>= 800ms) untuk elak SystemUI throttle/freeze, lepaskan WakeLock/WifiLock/ForegroundService sebelum buka PackageInstaller, serta simpan laluan APK dalam notifikasi & SharedPreferences.
-  * app/src/main/java/com/musa/volumemaster/MainActivity.kt — jejak status foreground (onStart/onResume/onStop) dan baca laluan APK daripada intent notifikasi untuk auto-install walaupun proses aplikasi baru dihidupkan semula.
-  * app/src/main/java/com/musa/volumemaster/ui/VolumeViewModel.kt — pulihkan status ReadyToInstall daripada SharedPreferences, betulkan cancelUpdateDownload() supaya selamat tanpa ralat servis latar belakang, tambah kelewatan ringan (250ms) selepas onResume untuk elak install freeze, dan buka terus tetapan izin pasang jika pengguna ketuk notifikasi tanpa kebenaran aktif.
+- Menjana pakej pembaikan penuh modul updater dalam VolumeMaster_Updater_Lengkap.zip (7 fail kod/konfigurasi + PANDUAN_HANDOFF_AI.txt).
+- Memperbaiki .github/workflows/volumemaster.yml mengikut contoh build-apk.yml dan dibungkus dalam VolumeMaster_Workflow_AutoRun.zip (+ PANDUAN_HANDOFF_AI.txt):
+  * Tambah trigger push ke branch main (di samping workflow_dispatch) supaya workflow berjalan automatik selepas setiap push dari Termux.
+  * Tambah syarat if untuk menghalang gelung tanpa henti daripada github-actions[bot] dan commit bertanda [skip ci].
+  * Tambah blok concurrency supaya binaan berturutan beratur dengan selamat tanpa mengganggu penerbitan Release.
+  * Kemas kini semakan tag kepada git describe --tags --match "v*" --abbrev=0 dan bersihkan tag [build-apk], [build-patch], [skip ci] daripada release notes.
+  * Kekalkan konfigurasi khusus VolumeMaster (JDK 17, Gradle 9.3.1, tanpa langkah Rust, skema version.json lengkap dengan size & sha256, serta sandaran GitHub API).
 
 2. SEDANG DILAKSANAKAN:
-- Menunggu pengguna menyahmampat VolumeMaster_Updater_Lengkap.zip ke dalam ~/Volume-Master dan menolak (push) perubahan ke GitHub melalui Termux.
+- Menunggu pengguna menyahmampat VolumeMaster_Workflow_AutoRun.zip ke dalam ~/Volume-Master dan menolak (push) perubahan ke GitHub melalui Termux untuk menguji pencetusan auto-run workflow.
 
 3. DALAM PERANCANGAN:
-- Menjalankan workflow GitHub Actions (Build VolumeMaster Release APK) untuk mengesahkan binaan release berjaya tanpa ralat kompilasi.
-- Ujian peranti sebenar: semak butang update manual, muat turun berterusan semasa skrin padam (Wi-Fi & data mudah alih), auto-install selepas muat turun, dan pastikan tiada install freeze.
-- Sebarang penambahbaikan atau ciri baharu seterusnya mengikut arahan pengguna.
+- Mengesahkan workflow GitHub Actions berjalan automatik selepas push dan menghasilkan APK Release + kemaskini version.json tanpa ralat.
+- Ujian peranti sebenar untuk modul updater (butang update manual, muat turun skrin off, auto-install, dan bebas install freeze).
+- Penambahbaikan atau ciri baharu seterusnya mengikut arahan pengguna.
