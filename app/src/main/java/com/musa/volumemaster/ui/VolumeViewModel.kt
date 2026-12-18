@@ -5,6 +5,10 @@ import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.musa.volumemaster.data.AppLanguage
+import com.musa.volumemaster.data.AppLanguageStore
+import com.musa.volumemaster.data.AppStrings
+import com.musa.volumemaster.data.LocalizedStrings
 import com.musa.volumemaster.data.PermissionHelper
 import com.musa.volumemaster.data.PresetConfig
 import com.musa.volumemaster.data.PresetType
@@ -39,6 +43,7 @@ data class VolumeUiState(
     val alarmScheduleConfig: AlarmScheduleConfig = AlarmScheduleConfig(),
     val isAlarmBoostActive: Boolean = false,
     val activePresetType: PresetType? = null,
+    val appLanguage: AppLanguage = AppLanguage.BM,
     val userMessage: String? = null,
     val activeTab: Int = 0 // 0: Saluran Audio, 1: Profil Bunyi, 2: Tetapan
 )
@@ -48,13 +53,17 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
     private val appContext = application.applicationContext
     private val repository = VolumeRepository(appContext)
     private val alarmScheduleStore = AlarmScheduleStore(appContext)
-    private val _uiState = MutableStateFlow(VolumeUiState())
+    private val _uiState = MutableStateFlow(
+        VolumeUiState(appLanguage = AppLanguageStore.load(appContext))
+    )
     val uiState: StateFlow<VolumeUiState> = _uiState.asStateFlow()
 
     val updateState: StateFlow<UpdateState> = UpdateStateHolder.state
 
     private var lastPresetAppliedAtMs: Long = 0L
     private var pendingOpenPermissionFromNotification: Boolean = false
+
+    private fun strings(): LocalizedStrings = AppStrings.of(_uiState.value.appLanguage)
 
     init {
         loadInitialData()
@@ -67,6 +76,7 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
         val config = repository.loadPresetConfig()
         val alarmConfig = alarmScheduleStore.loadConfig()
         val boostActive = alarmScheduleStore.isBoostActive()
+        val savedLanguage = AppLanguageStore.load(appContext)
 
         UpdateStateHolder.restoreReadyStateIfValid(appContext)
 
@@ -78,7 +88,22 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
                 permissionStatus = permissions,
                 presetConfig = config,
                 alarmScheduleConfig = alarmConfig,
-                isAlarmBoostActive = boostActive
+                isAlarmBoostActive = boostActive,
+                appLanguage = savedLanguage
+            )
+        }
+    }
+
+    fun setAppLanguage(language: AppLanguage) {
+        if (_uiState.value.appLanguage == language) return
+        AppLanguageStore.save(appContext, language)
+        AlarmScheduleManager.refreshNotificationChannelLanguage(appContext)
+        ApkUpdateService.ensureNotificationChannels(appContext)
+        val newStrings = AppStrings.of(language)
+        _uiState.update {
+            it.copy(
+                appLanguage = language,
+                userMessage = newStrings.msgLanguageChanged
             )
         }
     }
@@ -127,6 +152,7 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
 
+        val s = strings()
         val success = repository.setStreamVolume(category.streamType, newVolume)
         if (success) {
             val updatedStreams = repository.getAllStreamStates()
@@ -140,13 +166,14 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
             }
         } else {
             _uiState.update {
-                it.copy(userMessage = "Gagal melaras ${category.title}. Semak izin sistem atau Jangan Ganggu.")
+                it.copy(userMessage = s.msgVolumeAdjustFailed(category.localizedTitle(s)))
             }
         }
     }
 
     fun toggleStreamMute(category: StreamCategory) {
         val current = _uiState.value.streamStates.find { it.category == category } ?: return
+        val s = strings()
         val currentlyMuted = current.isEffectivelyMuted
         val success = repository.toggleStreamMute(category, currentlyMuted)
         if (success) {
@@ -161,12 +188,13 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
             }
         } else {
             _uiState.update {
-                it.copy(userMessage = "Gagal tukar status bisu ${category.title}. Semak izin Jangan Ganggu.")
+                it.copy(userMessage = s.msgMuteToggleFailed(category.localizedTitle(s)))
             }
         }
     }
 
     fun setRingerMode(mode: RingerModeType) {
+        val s = strings()
         val success = repository.setRingerMode(mode)
         if (success) {
             val updatedStreams = repository.getAllStreamStates()
@@ -176,18 +204,19 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
                     streamStates = updatedStreams,
                     currentRingerMode = actualMode,
                     activePresetType = null,
-                    userMessage = "Mod deringan ditukar ke ${actualMode.label}"
+                    userMessage = s.msgRingerModeChanged(actualMode.localizedLabel(s))
                 )
             }
         } else {
             _uiState.update {
-                it.copy(userMessage = "Izin 'Jangan Ganggu' diperlukan untuk tukar ke mod ${mode.label}.")
+                it.copy(userMessage = s.msgRingerModeDndRequired(mode.localizedLabel(s)))
             }
         }
     }
 
     // Logik 1-Tap Preset (Senyap, Sederhana, Nyaring)
     fun applyPreset(presetType: PresetType) {
+        val s = strings()
         val config = _uiState.value.presetConfig
         val setting = when (presetType) {
             PresetType.SILENT -> config.silent
@@ -235,6 +264,7 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
 
         val updatedStreams = repository.getAllStreamStates()
         val currentRinger = repository.getCurrentRingerMode()
+        val presetLabel = presetType.localizedLabel(s)
 
         _uiState.update {
             it.copy(
@@ -242,9 +272,9 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
                 currentRingerMode = currentRinger,
                 activePresetType = presetType,
                 userMessage = if (allSucceeded) {
-                    "Mod ${presetType.label} diaktifkan"
+                    s.msgPresetApplied(presetLabel)
                 } else {
-                    "Mod ${presetType.label} separa aktif. Semak izin 'Jangan Ganggu'."
+                    s.msgPresetPartial(presetLabel)
                 }
             )
         }
@@ -257,7 +287,7 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
     fun commitPresetConfig() {
         repository.savePresetConfig(_uiState.value.presetConfig)
         _uiState.update {
-            it.copy(userMessage = "Tetapan profil berjaya disimpan")
+            it.copy(userMessage = strings().msgProfileSaved)
         }
     }
 
@@ -266,7 +296,7 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update {
             it.copy(
                 presetConfig = reset,
-                userMessage = "Tetapan profil dikembalikan ke asal"
+                userMessage = strings().msgProfileReset
             )
         }
     }
@@ -274,10 +304,11 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
     // --- PENGURUSAN JADUAL PENGGERA AUTO PENUH ---
 
     fun toggleAlarmSchedule(enabled: Boolean) {
+        val s = strings()
         val current = _uiState.value.alarmScheduleConfig
         if (enabled && !current.isValidRange) {
             _uiState.update {
-                it.copy(userMessage = "Pastikan masa mula tidak sama dengan masa tamat dan pilih sekurang-kurangnya satu hari.")
+                it.copy(userMessage = s.msgAlarmInvalidRange)
             }
             return
         }
@@ -297,9 +328,9 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
                     alarmScheduleConfig = updated,
                     isAlarmBoostActive = boostActive,
                     userMessage = if (boostActive) {
-                        "Jadual aktif: penggera dinaikkan ke 100% sehingga ${updated.endTimeFormatted}."
+                        s.msgAlarmEnabledActive(updated.endTimeFormatted)
                     } else {
-                        "Jadual penggera penuh diaktifkan (${updated.startTimeFormatted} – ${updated.endTimeFormatted})."
+                        s.msgAlarmEnabledScheduled(updated.startTimeFormatted, updated.endTimeFormatted)
                     }
                 )
             }
@@ -313,9 +344,9 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
                     alarmScheduleConfig = updated,
                     isAlarmBoostActive = false,
                     userMessage = if (wasRestored) {
-                        "Jadual dimatikan dan kelantangan penggera dikembalikan."
+                        s.msgAlarmDisabledRestored
                     } else {
-                        "Jadual penggera auto penuh dimatikan."
+                        s.msgAlarmDisabled
                     }
                 )
             }
@@ -323,10 +354,11 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun updateAlarmStartTime(hour: Int, minute: Int) {
+        val s = strings()
         val current = _uiState.value.alarmScheduleConfig
         if (hour == current.endHour && minute == current.endMinute) {
             _uiState.update {
-                it.copy(userMessage = "Masa mula dan masa tamat tidak boleh sama.")
+                it.copy(userMessage = s.msgAlarmSameTime)
             }
             return
         }
@@ -344,16 +376,17 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
                 streamStates = streams,
                 alarmScheduleConfig = updated,
                 isAlarmBoostActive = boostActive,
-                userMessage = "Masa mula ditetapkan ke ${updated.startTimeFormatted}."
+                userMessage = s.msgAlarmStartSet(updated.startTimeFormatted)
             )
         }
     }
 
     fun updateAlarmEndTime(hour: Int, minute: Int) {
+        val s = strings()
         val current = _uiState.value.alarmScheduleConfig
         if (hour == current.startHour && minute == current.startMinute) {
             _uiState.update {
-                it.copy(userMessage = "Masa tamat dan masa mula tidak boleh sama.")
+                it.copy(userMessage = s.msgAlarmSameTime)
             }
             return
         }
@@ -371,18 +404,19 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
                 streamStates = streams,
                 alarmScheduleConfig = updated,
                 isAlarmBoostActive = boostActive,
-                userMessage = "Masa tamat ditetapkan ke ${updated.endTimeFormatted}."
+                userMessage = s.msgAlarmEndSet(updated.endTimeFormatted)
             )
         }
     }
 
     fun toggleAlarmScheduleDay(dayOfWeek: Int) {
+        val s = strings()
         val current = _uiState.value.alarmScheduleConfig
         val nextDays = current.selectedDays.toMutableSet()
         if (dayOfWeek in nextDays) {
             if (nextDays.size <= 1) {
                 _uiState.update {
-                    it.copy(userMessage = "Sekurang-kurangnya satu hari mesti dipilih.")
+                    it.copy(userMessage = s.msgAlarmMinOneDay)
                 }
                 return
             }
@@ -419,9 +453,10 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
 
+        val s = strings()
         UpdateStateHolder.setState(UpdateState.Checking)
         viewModelScope.launch(Dispatchers.IO) {
-            when (val result = UpdateChecker.checkLatestVersion()) {
+            when (val result = UpdateChecker.checkLatestVersion(s)) {
                 is UpdateChecker.CheckResult.UpdateFound -> {
                     UpdateStateHolder.setState(UpdateState.UpdateAvailable(result.release))
                 }
@@ -431,7 +466,7 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
                         UpdateState.UpToDate(result.currentVersion, result.currentCode)
                     )
                     _uiState.update {
-                        it.copy(userMessage = "Volume Master sudah menggunakan versi terkini (v${result.currentVersion}).")
+                        it.copy(userMessage = strings().msgAlreadyLatestSnackbar(result.currentVersion))
                     }
                 }
                 is UpdateChecker.CheckResult.Failure -> {
@@ -446,18 +481,16 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
         if (current is UpdateState.Downloading || current is UpdateState.Verifying) {
             return
         }
+        val s = strings()
         try {
             val intent = ApkUpdateService.createStartIntent(appContext, release)
             ContextCompat.startForegroundService(appContext, intent)
             _uiState.update {
-                it.copy(userMessage = "Muat turun latar depan dimulakan. Boleh padam skrin seperti biasa.")
+                it.copy(userMessage = s.msgDownloadStarted)
             }
         } catch (e: Exception) {
             UpdateStateHolder.setState(
-                UpdateState.Error(
-                    "Gagal memulakan servis muat turun: ${e.localizedMessage ?: "ralat sistem"}",
-                    release
-                )
+                UpdateState.Error(s.msgStartServiceFailed(e.localizedMessage), release)
             )
         }
     }
@@ -465,10 +498,11 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
     fun cancelUpdateDownload() {
         pendingOpenPermissionFromNotification = false
         ApkUpdateService.requestCancel(appContext)
-        _uiState.update { it.copy(userMessage = "Muat turun kemaskini dibatalkan.") }
+        _uiState.update { it.copy(userMessage = strings().msgDownloadCancelled) }
     }
 
     fun installDownloadedApk() {
+        val s = strings()
         val ready = (updateState.value as? UpdateState.ReadyToInstall)
             ?: UpdateStateHolder.restoreReadyStateIfValid(appContext)
             ?: return
@@ -477,7 +511,7 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
         if (!ApkInstaller.isValidApkForApp(appContext, apkFile)) {
             UpdateStateHolder.clearPersistedReady(appContext)
             UpdateStateHolder.setState(
-                UpdateState.Error("Fail APK tidak lagi ditemui atau tidak sah. Sila muat turun semula.", ready.release)
+                UpdateState.Error(s.msgApkInvalidRedownload, ready.release)
             )
             return
         }
@@ -485,7 +519,7 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
         if (!ApkInstaller.canRequestPackageInstalls(appContext)) {
             UpdateStateHolder.updatePersistedPendingAutoInstall(appContext, true)
             _uiState.update {
-                it.copy(userMessage = "Benarkan 'Pasang Aplikasi' dahulu. Pemasangan akan dibuka automatik selepas kembali.")
+                it.copy(userMessage = s.msgInstallPermissionPrompt)
             }
             PermissionHelper.openInstallUnknownAppsSettings(appContext)
             return
@@ -498,6 +532,7 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
             apkFile = apkFile,
             delayMs = 0L
         ) { result ->
+            val currentStrings = strings()
             when (result) {
                 ApkInstaller.LaunchResult.LAUNCHED,
                 ApkInstaller.LaunchResult.THROTTLED -> Unit
@@ -505,7 +540,7 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
                 ApkInstaller.LaunchResult.PERMISSION_REQUIRED -> {
                     UpdateStateHolder.updatePersistedPendingAutoInstall(appContext, true)
                     _uiState.update {
-                        it.copy(userMessage = "Benarkan 'Pasang Aplikasi' dahulu. Pemasangan akan dibuka automatik selepas kembali.")
+                        it.copy(userMessage = currentStrings.msgInstallPermissionPrompt)
                     }
                     PermissionHelper.openInstallUnknownAppsSettings(appContext)
                 }
@@ -513,13 +548,13 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
                 ApkInstaller.LaunchResult.INVALID_APK -> {
                     UpdateStateHolder.clearPersistedReady(appContext)
                     UpdateStateHolder.setState(
-                        UpdateState.Error("Fail APK tidak sah atau rosak. Sila muat turun semula.", ready.release)
+                        UpdateState.Error(currentStrings.msgApkCorruptRedownload, ready.release)
                     )
                 }
 
                 ApkInstaller.LaunchResult.FAILED -> {
                     _uiState.update {
-                        it.copy(userMessage = "Gagal membuka tetingkap pemasangan APK.")
+                        it.copy(userMessage = currentStrings.msgInstallerOpenFailed)
                     }
                 }
             }
@@ -538,6 +573,7 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun tryPendingAutoInstall() {
+        val s = strings()
         val ready = UpdateStateHolder.restoreReadyStateIfValid(appContext) ?: return
         if (!UpdateStateHolder.hasPendingAutoInstall()) return
 
@@ -546,7 +582,7 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
             pendingOpenPermissionFromNotification = false
             UpdateStateHolder.clearPersistedReady(appContext)
             UpdateStateHolder.setState(
-                UpdateState.Error("Fail APK tidak lagi sah. Sila muat turun semula.", ready.release)
+                UpdateState.Error(s.msgApkInvalidRedownload, ready.release)
             )
             return
         }
@@ -559,14 +595,15 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
                     apkFile = apkFile,
                     delayMs = AUTO_INSTALL_RESUME_DELAY_MS
                 ) { result ->
+                    val currentStrings = strings()
                     if (result == ApkInstaller.LaunchResult.FAILED) {
                         _uiState.update {
-                            it.copy(userMessage = "Gagal membuka pemasang automatik. Tekan 'Pasang Sekarang'.")
+                            it.copy(userMessage = currentStrings.msgAutoInstallFailed)
                         }
                     } else if (result == ApkInstaller.LaunchResult.INVALID_APK) {
                         UpdateStateHolder.clearPersistedReady(appContext)
                         UpdateStateHolder.setState(
-                            UpdateState.Error("Fail APK tidak sah. Sila muat turun semula.", ready.release)
+                            UpdateState.Error(currentStrings.msgApkInvalidRedownload, ready.release)
                         )
                     }
                 }
@@ -574,7 +611,7 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
         } else if (pendingOpenPermissionFromNotification) {
             pendingOpenPermissionFromNotification = false
             _uiState.update {
-                it.copy(userMessage = "Benarkan 'Pasang Aplikasi' dahulu. Pemasangan akan dibuka automatik selepas kembali.")
+                it.copy(userMessage = s.msgInstallPermissionPrompt)
             }
             PermissionHelper.openInstallUnknownAppsSettings(appContext)
         }

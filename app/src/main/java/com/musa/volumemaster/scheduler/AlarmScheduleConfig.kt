@@ -1,12 +1,17 @@
 package com.musa.volumemaster.scheduler
 
+import com.musa.volumemaster.data.LocalizedStrings
 import java.util.Calendar
 import java.util.Locale
 
 data class ScheduleDayOption(
     val dayOfWeek: Int,
     val shortLabel: String
-)
+) {
+    fun localizedShortLabel(strings: LocalizedStrings): String {
+        return strings.dayShortLabel(dayOfWeek).ifBlank { shortLabel }
+    }
+}
 
 data class AlarmScheduleConfig(
     val enabled: Boolean = false,
@@ -43,6 +48,15 @@ data class AlarmScheduleConfig(
                 .filter { it.dayOfWeek in selectedDays }
                 .joinToString(", ") { it.shortLabel }
         }
+
+    fun localizedDaysSummary(strings: LocalizedStrings): String = when {
+        selectedDays.size == ALL_DAYS.size -> strings.daysEveryDay
+        selectedDays == WEEKDAYS -> strings.daysWeekdays
+        selectedDays == WEEKENDS -> strings.daysWeekends
+        else -> ORDERED_DAYS
+            .filter { it.dayOfWeek in selectedDays }
+            .joinToString(", ") { it.localizedShortLabel(strings) }
+    }
 
     companion object {
         val ORDERED_DAYS: List<ScheduleDayOption> = listOf(

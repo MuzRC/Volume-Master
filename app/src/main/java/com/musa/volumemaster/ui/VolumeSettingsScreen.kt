@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.musa.volumemaster.data.LocalizedStrings
 import com.musa.volumemaster.data.PresetConfig
 import com.musa.volumemaster.data.PresetSetting
 import com.musa.volumemaster.ui.theme.BorderDark
@@ -52,6 +53,7 @@ import kotlin.math.roundToInt
 @Composable
 fun VolumeSettingsScreen(
     presetConfig: PresetConfig,
+    strings: LocalizedStrings,
     onPreviewConfig: (PresetConfig) -> Unit,
     onCommitConfig: () -> Unit,
     onResetConfig: () -> Unit,
@@ -72,12 +74,12 @@ fun VolumeSettingsScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Konfigurasi Profil",
+                        text = strings.profileConfigTitle,
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = TextPrimary
                     )
                     Text(
-                        text = "Laraskan nilai asas untuk 3 butang pantas",
+                        text = strings.profileConfigSubtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
@@ -93,7 +95,7 @@ fun VolumeSettingsScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Refresh,
-                        contentDescription = "Reset Nilai Asal",
+                        contentDescription = strings.resetDefaultDesc,
                         tint = NeonCyan,
                         modifier = Modifier.size(20.dp)
                     )
@@ -105,11 +107,13 @@ fun VolumeSettingsScreen(
         // Kad Mod Senyap
         item {
             PresetConfigCard(
-                title = "Mod Senyap",
-                description = "Media senyap, saluran lain kekal bersedia",
+                title = strings.modeSilentTitle,
+                description = strings.modeSilentDesc,
                 icon = Icons.Default.NotificationsOff,
                 accentColor = RoseGlow,
                 setting = presetConfig.silent,
+                mediaLabel = strings.sliderMediaLabel,
+                otherLabel = strings.sliderOtherLabel,
                 onSettingPreview = { updated ->
                     onPreviewConfig(presetConfig.copy(silent = updated))
                 },
@@ -120,11 +124,13 @@ fun VolumeSettingsScreen(
         // Kad Mod Sederhana
         item {
             PresetConfigCard(
-                title = "Mod Sederhana",
-                description = "Keseimbangan selesa untuk pejabat dan rumah",
+                title = strings.modeMediumTitle,
+                description = strings.modeMediumDesc,
                 icon = Icons.Default.VolumeDown,
                 accentColor = IndigoGlow,
                 setting = presetConfig.medium,
+                mediaLabel = strings.sliderMediaLabel,
+                otherLabel = strings.sliderOtherLabel,
                 onSettingPreview = { updated ->
                     onPreviewConfig(presetConfig.copy(medium = updated))
                 },
@@ -135,11 +141,13 @@ fun VolumeSettingsScreen(
         // Kad Mod Nyaring
         item {
             PresetConfigCard(
-                title = "Mod Nyaring",
-                description = "Paras tinggi untuk persekitaran bising atau luar rumah",
+                title = strings.modeLoudTitle,
+                description = strings.modeLoudDesc,
                 icon = Icons.Default.VolumeUp,
                 accentColor = NeonCyan,
                 setting = presetConfig.loud,
+                mediaLabel = strings.sliderMediaLabel,
+                otherLabel = strings.sliderOtherLabel,
                 onSettingPreview = { updated ->
                     onPreviewConfig(presetConfig.copy(loud = updated))
                 },
@@ -160,6 +168,8 @@ private fun PresetConfigCard(
     icon: ImageVector,
     accentColor: Color,
     setting: PresetSetting,
+    mediaLabel: String,
+    otherLabel: String,
     onSettingPreview: (PresetSetting) -> Unit,
     onSettingCommit: () -> Unit
 ) {
@@ -213,7 +223,7 @@ private fun PresetConfigCard(
 
             // Slider Media
             ConfigSliderRow(
-                label = "Bunyi Media",
+                label = mediaLabel,
                 percent = setting.mediaPercent,
                 accentColor = accentColor,
                 onValueChange = { onSettingPreview(setting.copy(mediaPercent = it)) },
@@ -224,7 +234,7 @@ private fun PresetConfigCard(
 
             // Slider Saluran Lain
             ConfigSliderRow(
-                label = "Saluran Lain (Dering/Notif/Alarm)",
+                label = otherLabel,
                 percent = setting.otherPercent,
                 accentColor = accentColor,
                 onValueChange = { onSettingPreview(setting.copy(otherPercent = it)) },

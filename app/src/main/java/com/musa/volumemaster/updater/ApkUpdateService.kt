@@ -22,6 +22,8 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.musa.volumemaster.MainActivity
 import com.musa.volumemaster.R
+import com.musa.volumemaster.data.AppStrings
+import com.musa.volumemaster.data.LocalizedStrings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -61,10 +63,13 @@ class ApkUpdateService : Service() {
     override fun onCreate() {
         super.onCreate()
         activeInstance.set(this)
-        ensureNotificationChannels()
+        ensureNotificationChannels(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val strings = AppStrings.fromContext(this)
+        ensureNotificationChannels(this)
+
         when (intent?.action) {
             ACTION_CANCEL_DOWNLOAD -> {
                 cancelCurrentDownloadInternal()
@@ -80,10 +85,11 @@ class ApkUpdateService : Service() {
 
                 startForegroundWithNotification(
                     buildProgressNotification(
+                        strings = strings,
                         versionName = release.versionName,
                         progressPercent = 0,
                         indeterminate = true,
-                        statusText = "Menyediakan muat turun..."
+                        statusText = strings.svcPreparingDownload
                     )
                 )
 
@@ -107,11 +113,10 @@ class ApkUpdateService : Service() {
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
+        val strings = AppStrings.fromContext(this)
         downloadJob?.cancel()
         releasePowerAndWifiLocks()
-        UpdateStateHolder.setState(
-            UpdateState.Error("Had masa servis latar depan tamat. Sila cuba muat turun semula.")
-        )
+        UpdateStateHolder.setState(UpdateState.Error(strings.svcTimeoutError))
         stopForegroundCompat()
         stopSelf()
     }
@@ -136,6 +141,7 @@ class ApkUpdateService : Service() {
     }
 
     private suspend fun executeDownloadWithRetry(release: UpdateReleaseInfo) {
+        val strings = AppStrings.fromContext(this)
         val updatesDir = File(filesDir, UPDATES_DIR_NAME).apply { mkdirs() }
         val safeName = release.fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")
             .ifBlank { "VolumeMaster-v${release.versionName}.apk" }
@@ -160,6 +166,7 @@ class ApkUpdateService : Service() {
                 currentCoroutineContext().ensureActive()
                 try {
                     downloadAttempt(
+                        strings = strings,
                         release = release,
                         tempFile = tempFile,
                         attempt = attempt
@@ -172,10 +179,11 @@ class ApkUpdateService : Service() {
                     lastError = ioe
                     if (attempt < MAX_RETRY_ATTEMPTS) {
                         val existingBytes = if (tempFile.exists()) tempFile.length() else 0L
-                        val retryLabel = "Sambungan terganggu. Menyambung semula (${attempt + 1}/$MAX_RETRY_ATTEMPTS)..."
+                        val retryLabel = strings.svcRetryingLabel(attempt + 1, MAX_RETRY_ATTEMPTS)
                         notifySafely(
                             NOTIFICATION_ID_PROGRESS,
                             buildProgressNotification(
+                                strings = strings,
                                 versionName = release.versionName,
                                 progressPercent = calculatePercent(existingBytes, release.sizeBytes),
                                 indeterminate = release.sizeBytes <= 0L,
@@ -188,7 +196,7 @@ class ApkUpdateService : Service() {
             }
 
             if (!downloadCompleted) {
-                throw lastError ?: IOException("Gagal memuat turun kemaskini selepas $MAX_RETRY_ATTEMPTS cubaan.")
+                throw lastError ?: IOException(strings.svcRetryFailedError(MAX_RETRY_ATTEMPTS))
             }
 
             currentCoroutineContext().ensureActive()
@@ -198,10 +206,11 @@ class ApkUpdateService : Service() {
             notifySafely(
                 NOTIFICATION_ID_PROGRESS,
                 buildProgressNotification(
+                    strings = strings,
                     versionName = release.versionName,
                     progressPercent = 100,
                     indeterminate = true,
-                    statusText = "Mengesahkan integriti fail..."
+                    statusText = strings.svcVerifyingIntegrity
                 )
             )
 
@@ -209,7 +218,7 @@ class ApkUpdateService : Service() {
                 val actualSha256 = computeFileSha256(tempFile)
                 if (!actualSha256.equals(release.sha256, ignoreCase = true)) {
                     runCatching { tempFile.delete() }
-                    throw IOException("Pengesahan SHA-256 gagal. Fail muat turun mungkin rosak.")
+                    throw IOException(strings.svcSha256Failed)
                 }
             }
 
@@ -231,7 +240,7 @@ class ApkUpdateService : Service() {
             // Sahkan struktur APK dan padanan packageName sebelum buka pemasang sistem
             if (!ApkInstaller.isValidApkForApp(this, finalFile)) {
                 runCatching { finalFile.delete() }
-                throw IOException("Fail APK tidak sah atau tidak sepadan dengan Volume Master.")
+                throw IOException(strings.svcInvalidApkFile)
             }
 
             UpdateStateHolder.cleanupLegacyCacheUpdates(this)
@@ -251,6 +260,7 @@ class ApkUpdateService : Service() {
             )
 
             postReadyNotification(
+                strings = strings,
                 release = release,
                 apkFilePath = finalFile.absolutePath,
                 canInstall = canInstall
@@ -267,9 +277,9 @@ class ApkUpdateService : Service() {
             }
             throw ce
         } catch (e: Exception) {
-            val errMsg = e.localizedMessage ?: "Ralat semasa memuat turun kemaskini."
+            val errMsg = e.localizedMessage ?: strings.svcGenericDownloadError
             UpdateStateHolder.setState(UpdateState.Error(errMsg, release))
-            postErrorNotification(errMsg)
+            postErrorNotification(strings, errMsg)
         } finally {
             // Lepaskan semua kunci & hentikan ForegroundService SEBELUM lancarkan PackageInstaller
             releasePowerAndWifiLocks()
@@ -295,6 +305,7 @@ class ApkUpdateService : Service() {
     }
 
     private suspend fun downloadAttempt(
+        strings: LocalizedStrings,
         release: UpdateReleaseInfo,
         tempFile: File,
         attempt: Int
@@ -329,6 +340,7 @@ class ApkUpdateService : Service() {
             )
 
             connection = openConnectionWithRedirects(
+                strings = strings,
                 initialUrl = release.apkUrl,
                 rangeStartByte = resumeOffset
             )
@@ -339,11 +351,11 @@ class ApkUpdateService : Service() {
                     return
                 }
                 runCatching { tempFile.delete() }
-                throw IOException("Julat muat turun tidak sepadan. Memulakan semula muat turun.")
+                throw IOException(strings.svcRangeMismatch)
             }
 
             if (responseCode !in 200..299) {
-                throw IOException("Gagal memuat turun APK (HTTP $responseCode).")
+                throw IOException(strings.svcHttpDownloadError(responseCode))
             }
 
             val isPartialResume = responseCode == HttpURLConnection.HTTP_PARTIAL && resumeOffset > 0L
@@ -398,15 +410,16 @@ class ApkUpdateService : Service() {
                             (totalBytes > 0L && downloaded >= totalBytes)
                         ) {
                             lastNotificationUpdateMs = now
-                            val retryTag = if (attempt > 1) " • Cubaan $attempt" else ""
-                            val progressLabel = if (totalBytes > 0L) {
-                                "$percent% • ${formatMb(downloaded)} / ${formatMb(totalBytes)}$retryTag"
-                            } else {
-                                "Dimuat turun ${formatMb(downloaded)}$retryTag"
-                            }
+                            val progressLabel = strings.svcProgressLabel(
+                                percent = percent,
+                                downloadedMb = formatMb(downloaded),
+                                totalMb = if (totalBytes > 0L) formatMb(totalBytes) else null,
+                                attempt = attempt
+                            )
                             notifySafely(
                                 NOTIFICATION_ID_PROGRESS,
                                 buildProgressNotification(
+                                    strings = strings,
                                     versionName = release.versionName,
                                     progressPercent = percent,
                                     indeterminate = totalBytes <= 0L,
@@ -466,6 +479,7 @@ class ApkUpdateService : Service() {
     }
 
     private fun openConnectionWithRedirects(
+        strings: LocalizedStrings,
         initialUrl: String,
         rangeStartByte: Long
     ): HttpURLConnection {
@@ -488,14 +502,14 @@ class ApkUpdateService : Service() {
                 val location = conn.getHeaderField("Location")
                 conn.disconnect()
                 if (location.isNullOrBlank()) {
-                    throw IOException("Pautan alihan muat turun tidak sah.")
+                    throw IOException(strings.svcInvalidRedirect)
                 }
                 currentUrl = URL(URL(currentUrl), location).toString()
             } else {
                 return conn
             }
         }
-        throw IOException("Terlalu banyak alihan pautan muat turun.")
+        throw IOException(strings.svcTooManyRedirects)
     }
 
     private fun isProcessInForeground(): Boolean {
@@ -547,31 +561,8 @@ class ApkUpdateService : Service() {
         }
     }
 
-    private fun ensureNotificationChannels() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val progressChannel = NotificationChannel(
-                CHANNEL_PROGRESS,
-                "Progres Kemaskini",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "Memaparkan progres muat turun kemaskini Volume Master."
-                setShowBadge(false)
-            }
-
-            val doneChannel = NotificationChannel(
-                CHANNEL_RESULT,
-                "Status Kemaskini",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Memaklumkan apabila fail kemaskini sedia untuk dipasang."
-            }
-
-            notificationManager.createNotificationChannel(progressChannel)
-            notificationManager.createNotificationChannel(doneChannel)
-        }
-    }
-
     private fun buildProgressNotification(
+        strings: LocalizedStrings,
         versionName: String,
         progressPercent: Int,
         indeterminate: Boolean,
@@ -600,18 +591,19 @@ class ApkUpdateService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_PROGRESS)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Memuat turun Volume Master v$versionName")
+            .setContentTitle(strings.svcNotifProgressTitle(versionName))
             .setContentText(statusText)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setProgress(100, progressPercent, indeterminate)
             .setContentIntent(contentPendingIntent)
-            .addAction(0, "Batal", cancelPendingIntent)
+            .addAction(0, strings.svcNotifCancelAction, cancelPendingIntent)
             .build()
     }
 
     private fun postReadyNotification(
+        strings: LocalizedStrings,
         release: UpdateReleaseInfo,
         apkFilePath: String,
         canInstall: Boolean
@@ -629,15 +621,11 @@ class ApkUpdateService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val message = if (canInstall) {
-            "Ketuk untuk memasang Volume Master v${release.versionName} sekarang."
-        } else {
-            "Muat turun selesai. Ketuk untuk benarkan pemasangan dan terus pasang."
-        }
+        val message = strings.svcNotifReadyBody(release.versionName, canInstall)
 
         val notification = NotificationCompat.Builder(this, CHANNEL_RESULT)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Kemaskini v${release.versionName} Siap Dimuat Turun")
+            .setContentTitle(strings.svcNotifReadyTitle(release.versionName))
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setAutoCancel(true)
@@ -648,7 +636,7 @@ class ApkUpdateService : Service() {
         notifySafely(NOTIFICATION_ID_RESULT, notification)
     }
 
-    private fun postErrorNotification(message: String) {
+    private fun postErrorNotification(strings: LocalizedStrings, message: String) {
         val openIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(MainActivity.EXTRA_OPEN_SETTINGS_TAB, true)
@@ -662,7 +650,7 @@ class ApkUpdateService : Service() {
 
         val notification = NotificationCompat.Builder(this, CHANNEL_RESULT)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Muat Turun Kemaskini Gagal")
+            .setContentTitle(strings.svcNotifErrorTitle)
             .setContentText(message)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
@@ -794,6 +782,35 @@ class ApkUpdateService : Service() {
         private const val HTTP_RANGE_NOT_SATISFIABLE = 416
 
         private val activeInstance = AtomicReference<ApkUpdateService?>(null)
+
+        fun ensureNotificationChannels(context: Context) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val manager = context.applicationContext
+                    .getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                    ?: return
+                val strings = AppStrings.fromContext(context)
+
+                val progressChannel = NotificationChannel(
+                    CHANNEL_PROGRESS,
+                    strings.svcChannelProgressName,
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    description = strings.svcChannelProgressDesc
+                    setShowBadge(false)
+                }
+
+                val doneChannel = NotificationChannel(
+                    CHANNEL_RESULT,
+                    strings.svcChannelResultName,
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = strings.svcChannelResultDesc
+                }
+
+                manager.createNotificationChannel(progressChannel)
+                manager.createNotificationChannel(doneChannel)
+            }
+        }
 
         fun requestCancel(context: Context) {
             val running = activeInstance.get()

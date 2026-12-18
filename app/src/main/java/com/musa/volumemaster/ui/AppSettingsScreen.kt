@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.InstallMobile
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
@@ -73,6 +74,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musa.volumemaster.BuildConfig
+import com.musa.volumemaster.data.AppLanguage
+import com.musa.volumemaster.data.LocalizedStrings
 import com.musa.volumemaster.data.PermissionHelper
 import com.musa.volumemaster.scheduler.AlarmScheduleConfig
 import com.musa.volumemaster.ui.theme.AmberGlow
@@ -99,10 +102,13 @@ private enum class TimePickerTarget {
 
 @Composable
 fun AppSettingsScreen(
+    appLanguage: AppLanguage,
+    strings: LocalizedStrings,
     permissionStatus: AppPermissionStatus,
     updateState: UpdateState,
     alarmScheduleConfig: AlarmScheduleConfig,
     isAlarmBoostActive: Boolean,
+    onSelectLanguage: (AppLanguage) -> Unit,
     onToggleAlarmSchedule: (Boolean) -> Unit,
     onUpdateAlarmStartTime: (Int, Int) -> Unit,
     onUpdateAlarmEndTime: (Int, Int) -> Unit,
@@ -139,7 +145,13 @@ fun AppSettingsScreen(
         }
 
         ScheduleTimePickerDialog(
-            title = if (target == TimePickerTarget.START) "Pilih Masa Mula" else "Pilih Masa Tamat",
+            title = if (target == TimePickerTarget.START) {
+                strings.alarmPickStartTitle
+            } else {
+                strings.alarmPickEndTitle
+            },
+            saveLabel = strings.btnSave,
+            cancelLabel = strings.btnCancel,
             initialHour = initHour,
             initialMinute = initMinute,
             onDismiss = { activeTimePicker = null },
@@ -169,12 +181,12 @@ fun AppSettingsScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Tetapan Aplikasi",
+                        text = strings.settingsTitle,
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = TextPrimary
                     )
                     Text(
-                        text = "Jadual penggera, kemaskini dan semakan kebenaran",
+                        text = strings.settingsSubtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
@@ -190,7 +202,7 @@ fun AppSettingsScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Refresh,
-                        contentDescription = "Segar Semula Status",
+                        contentDescription = strings.refreshStatusDesc,
                         tint = NeonCyan,
                         modifier = Modifier.size(20.dp)
                     )
@@ -199,10 +211,20 @@ fun AppSettingsScreen(
             Spacer(modifier = Modifier.height(2.dp))
         }
 
-        // BAHAGIAN 1: JADUAL PENGGERA AUTO PENUH (100%)
+        // BAHAGIAN 1: PILIHAN BAHASA (DWIBAHASA BM / EN)
+        item {
+            LanguageCard(
+                currentLanguage = appLanguage,
+                strings = strings,
+                onSelectLanguage = onSelectLanguage
+            )
+        }
+
+        // BAHAGIAN 2: JADUAL PENGGERA AUTO PENUH (100%)
         item {
             AlarmAutoFullCard(
                 config = alarmScheduleConfig,
+                strings = strings,
                 isBoostActive = isAlarmBoostActive,
                 onToggleEnabled = onToggleAlarmSchedule,
                 onPickStartTime = { activeTimePicker = TimePickerTarget.START },
@@ -211,10 +233,11 @@ fun AppSettingsScreen(
             )
         }
 
-        // BAHAGIAN 2: KEMASKINI APLIKASI
+        // BAHAGIAN 3: KEMASKINI APLIKASI
         item {
             AppUpdateCard(
                 updateState = updateState,
+                strings = strings,
                 onCheckUpdates = onCheckUpdates,
                 onDownloadUpdate = onDownloadUpdate,
                 onCancelDownload = onCancelDownload,
@@ -222,10 +245,11 @@ fun AppSettingsScreen(
             )
         }
 
-        // BAHAGIAN 3: SEMAKAN KEBENARAN (4 ITEM)
+        // BAHAGIAN 4: SEMAKAN KEBENARAN (4 ITEM)
         item {
             PermissionsCard(
                 status = permissionStatus,
+                strings = strings,
                 onRequestDnd = { PermissionHelper.openDndSettings(context) },
                 onRequestNotification = {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !permissionStatus.isNotificationGranted) {
@@ -251,8 +275,98 @@ fun AppSettingsScreen(
 }
 
 @Composable
+private fun LanguageCard(
+    currentLanguage: AppLanguage,
+    strings: LocalizedStrings,
+    onSelectLanguage: (AppLanguage) -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .border(1.dp, BorderDark, RoundedCornerShape(18.dp)),
+        color = SurfaceCard
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(NeonCyan.copy(alpha = 0.15f))
+                        .border(1.dp, NeonCyan.copy(alpha = 0.4f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Language,
+                        contentDescription = null,
+                        tint = NeonCyan,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Column {
+                    Text(
+                        text = strings.languageCardTitle,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = strings.languageCardSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        fontSize = 11.sp
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AppLanguage.entries.forEach { lang ->
+                    val isSelected = lang == currentLanguage
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (isSelected) NeonCyan.copy(alpha = 0.2f) else SurfaceVariantDark
+                            )
+                            .border(
+                                1.dp,
+                                if (isSelected) NeonCyan else BorderDark,
+                                RoundedCornerShape(12.dp)
+                            )
+                            .clickable { onSelectLanguage(lang) }
+                            .padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = lang.nativeLabel,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = if (isSelected) TextPrimary else TextSecondary,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun AlarmAutoFullCard(
     config: AlarmScheduleConfig,
+    strings: LocalizedStrings,
     isBoostActive: Boolean,
     onToggleEnabled: (Boolean) -> Unit,
     onPickStartTime: () -> Unit,
@@ -260,9 +374,13 @@ private fun AlarmAutoFullCard(
     onToggleDay: (Int) -> Unit
 ) {
     val statusText = when {
-        !config.enabled -> "Dimatikan"
-        isBoostActive -> "Aktif sekarang (100%) • Tamat ${config.endTimeFormatted}"
-        else -> "Dijadualkan • ${config.startTimeFormatted} – ${config.endTimeFormatted} (${config.daysSummary})"
+        !config.enabled -> strings.alarmStatusDisabled
+        isBoostActive -> strings.alarmStatusActive(config.endTimeFormatted)
+        else -> strings.alarmStatusScheduled(
+            startTime = config.startTimeFormatted,
+            endTime = config.endTimeFormatted,
+            daysSummary = config.localizedDaysSummary(strings)
+        )
     }
     val statusColor = when {
         !config.enabled -> TextSecondary
@@ -314,7 +432,7 @@ private fun AlarmAutoFullCard(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "Penggera Auto Penuh",
+                            text = strings.alarmCardTitle,
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = TextPrimary
                         )
@@ -348,14 +466,14 @@ private fun AlarmAutoFullCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 TimeSlotButton(
-                    label = "Masa Mula",
+                    label = strings.alarmStartTimeLabel,
                     timeText = config.startTimeFormatted,
                     accentColor = AmberGlow,
                     modifier = Modifier.weight(1f),
                     onClick = onPickStartTime
                 )
                 TimeSlotButton(
-                    label = "Masa Tamat",
+                    label = strings.alarmEndTimeLabel,
                     timeText = config.endTimeFormatted,
                     accentColor = NeonCyan,
                     modifier = Modifier.weight(1f),
@@ -363,10 +481,10 @@ private fun AlarmAutoFullCard(
                 )
             }
 
-            // Pilihan Hari (Isn - Aha)
+            // Pilihan Hari (Isn - Aha / Mon - Sun)
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "Hari Aktif",
+                    text = strings.alarmActiveDaysLabel,
                     style = MaterialTheme.typography.labelMedium,
                     color = TextSecondary
                 )
@@ -393,7 +511,7 @@ private fun AlarmAutoFullCard(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = dayOption.shortLabel,
+                                text = dayOption.localizedShortLabel(strings),
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                 ),
@@ -408,7 +526,7 @@ private fun AlarmAutoFullCard(
             }
 
             Text(
-                text = "Kelantangan penggera dinaikkan ke 100% pada masa mula dan dipulihkan ke paras asal pada masa tamat berserta notifikasi. Pastikan kebenaran Notifikasi aktif.",
+                text = strings.alarmCardFooter,
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary,
                 fontSize = 11.sp,
@@ -461,6 +579,8 @@ private fun TimeSlotButton(
 @Composable
 private fun ScheduleTimePickerDialog(
     title: String,
+    saveLabel: String,
+    cancelLabel: String,
     initialHour: Int,
     initialMinute: Int,
     onDismiss: () -> Unit,
@@ -509,12 +629,12 @@ private fun ScheduleTimePickerDialog(
             TextButton(
                 onClick = { onConfirm(timePickerState.hour, timePickerState.minute) }
             ) {
-                Text("Simpan", color = NeonCyan, fontWeight = FontWeight.Bold)
+                Text(saveLabel, color = NeonCyan, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Batal", color = TextSecondary)
+                Text(cancelLabel, color = TextSecondary)
             }
         }
     )
@@ -523,6 +643,7 @@ private fun ScheduleTimePickerDialog(
 @Composable
 private fun AppUpdateCard(
     updateState: UpdateState,
+    strings: LocalizedStrings,
     onCheckUpdates: () -> Unit,
     onDownloadUpdate: (UpdateReleaseInfo) -> Unit,
     onCancelDownload: () -> Unit,
@@ -565,12 +686,12 @@ private fun AppUpdateCard(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "Kemaskini Aplikasi",
+                            text = strings.updateCardTitle,
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = TextPrimary
                         )
                         Text(
-                            text = "Versi semasa: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+                            text = strings.currentVersionLine(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary,
                             fontSize = 11.sp
@@ -582,7 +703,7 @@ private fun AppUpdateCard(
             when (updateState) {
                 is UpdateState.Idle -> {
                     Text(
-                        text = "Semak versi baharu secara terus daripada GitHub. Muat turun berjalan di latar depan dan kekal aktif walaupun skrin padam.",
+                        text = strings.updateIdleDesc,
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
@@ -601,7 +722,7 @@ private fun AppUpdateCard(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Semak Kemaskini", fontWeight = FontWeight.Bold)
+                        Text(strings.updateBtnCheck, fontWeight = FontWeight.Bold)
                     }
                 }
 
@@ -621,7 +742,7 @@ private fun AppUpdateCard(
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
-                            text = "Menyemak kemaskini baharu di GitHub...",
+                            text = strings.updateCheckingDesc,
                             style = MaterialTheme.typography.bodySmall,
                             color = TextPrimary
                         )
@@ -646,7 +767,7 @@ private fun AppUpdateCard(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "Aplikasi sudah berada pada versi terkini (v${updateState.currentVersion}).",
+                            text = strings.updateUpToDateBanner(updateState.currentVersion),
                             style = MaterialTheme.typography.bodySmall,
                             color = TextPrimary
                         )
@@ -663,7 +784,7 @@ private fun AppUpdateCard(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Semak Semula", color = NeonCyan, fontWeight = FontWeight.SemiBold)
+                        Text(strings.btnCheckAgain, color = NeonCyan, fontWeight = FontWeight.SemiBold)
                     }
                 }
 
@@ -684,7 +805,7 @@ private fun AppUpdateCard(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Versi Baharu: v${release.versionName}",
+                                text = strings.updateNewVersionHeader(release.versionName),
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 color = NeonCyan
                             )
@@ -725,7 +846,7 @@ private fun AppUpdateCard(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Muat Turun & Pasang", fontWeight = FontWeight.Bold)
+                        Text(strings.updateBtnDownloadInstall, fontWeight = FontWeight.Bold)
                     }
                 }
 
@@ -744,7 +865,7 @@ private fun AppUpdateCard(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Memuat turun v${updateState.release.versionName}",
+                                text = strings.updateDownloadingTitle(updateState.release.versionName),
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                 color = TextPrimary
                             )
@@ -767,7 +888,10 @@ private fun AppUpdateCard(
                                 strokeCap = StrokeCap.Round
                             )
                             Text(
-                                text = "${formatMb(updateState.downloadedBytes)} / ${formatMb(updateState.totalBytes)} • Aktif di latar depan walau skrin padam",
+                                text = strings.updateDownloadingTotalLine(
+                                    formatMb(updateState.downloadedBytes),
+                                    formatMb(updateState.totalBytes)
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextSecondary
                             )
@@ -781,7 +905,9 @@ private fun AppUpdateCard(
                                 trackColor = BackgroundTrackColor
                             )
                             Text(
-                                text = "Dimuat turun ${formatMb(updateState.downloadedBytes)} • Aktif di latar depan",
+                                text = strings.updateDownloadingUnknownLine(
+                                    formatMb(updateState.downloadedBytes)
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextSecondary
                             )
@@ -800,7 +926,7 @@ private fun AppUpdateCard(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Batal Muat Turun", color = RoseGlow, fontWeight = FontWeight.SemiBold)
+                        Text(strings.updateBtnCancelDownload, color = RoseGlow, fontWeight = FontWeight.SemiBold)
                     }
                 }
 
@@ -820,7 +946,7 @@ private fun AppUpdateCard(
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
-                            text = "Mengesahkan keselamatan fail APK (SHA-256)...",
+                            text = strings.updateVerifyingDesc,
                             style = MaterialTheme.typography.bodySmall,
                             color = TextPrimary
                         )
@@ -845,7 +971,7 @@ private fun AppUpdateCard(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "Volume Master v${updateState.release.versionName} siap dimuat turun dan disahkan.",
+                            text = strings.updateReadyBanner(updateState.release.versionName),
                             style = MaterialTheme.typography.bodySmall,
                             color = TextPrimary
                         )
@@ -866,7 +992,7 @@ private fun AppUpdateCard(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Pasang Sekarang", fontWeight = FontWeight.Bold)
+                        Text(strings.updateBtnInstallNow, fontWeight = FontWeight.Bold)
                     }
                 }
 
@@ -909,7 +1035,7 @@ private fun AppUpdateCard(
                                     contentColor = Color(0xFF03141F)
                                 )
                             ) {
-                                Text("Cuba Muat Turun", fontWeight = FontWeight.Bold)
+                                Text(strings.btnRetryDownload, fontWeight = FontWeight.Bold)
                             }
                         }
                         OutlinedButton(
@@ -917,7 +1043,7 @@ private fun AppUpdateCard(
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Text("Semak Semula", color = NeonCyan, fontWeight = FontWeight.SemiBold)
+                            Text(strings.btnCheckAgain, color = NeonCyan, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -929,6 +1055,7 @@ private fun AppUpdateCard(
 @Composable
 private fun PermissionsCard(
     status: AppPermissionStatus,
+    strings: LocalizedStrings,
     onRequestDnd: () -> Unit,
     onRequestNotification: () -> Unit,
     onRequestInstall: () -> Unit,
@@ -971,12 +1098,12 @@ private fun PermissionsCard(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "Semakan Kebenaran",
+                            text = strings.permCardTitle,
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = TextPrimary
                         )
                         Text(
-                            text = "${status.requiredGrantedCount}/${status.requiredTotalCount} kebenaran wajib aktif",
+                            text = strings.permRequiredCounter(status.requiredGrantedCount, status.requiredTotalCount),
                             style = MaterialTheme.typography.bodySmall,
                             color = if (status.allRequiredGranted) EmeraldGlow else AmberGlow,
                             fontSize = 11.sp
@@ -989,10 +1116,11 @@ private fun PermissionsCard(
 
             PermissionCheckRow(
                 icon = Icons.Default.DoNotDisturbOn,
-                title = "Akses Jangan Ganggu (DND)",
-                description = "Diperlukan untuk tukar mod Senyap/Getar dan laras dering tanpa sekatan sistem.",
+                title = strings.permDndTitle,
+                description = strings.permDndDesc,
                 isGranted = status.isDndGranted,
                 isOptional = false,
+                strings = strings,
                 onActionClick = onRequestDnd
             )
 
@@ -1000,14 +1128,15 @@ private fun PermissionsCard(
 
             PermissionCheckRow(
                 icon = Icons.Default.Notifications,
-                title = "Notifikasi Sistem",
+                title = strings.permNotifTitle,
                 description = if (status.requiresNotificationPermission) {
-                    "Diperlukan untuk papar status jadual penggera, progres kemaskini, dan siap pasang."
+                    strings.permNotifDescRequired
                 } else {
-                    "Diaktifkan secara lalai untuk versi Android peranti ini."
+                    strings.permNotifDescDefault
                 },
                 isGranted = status.isNotificationGranted,
                 isOptional = false,
+                strings = strings,
                 onActionClick = onRequestNotification
             )
 
@@ -1015,10 +1144,11 @@ private fun PermissionsCard(
 
             PermissionCheckRow(
                 icon = Icons.Default.InstallMobile,
-                title = "Pasang Aplikasi (APK)",
-                description = "Diperlukan untuk membuka pemasang secara automatik selepas kemaskini siap dimuat turun.",
+                title = strings.permInstallTitle,
+                description = strings.permInstallDesc,
                 isGranted = status.isInstallPermissionGranted,
                 isOptional = false,
+                strings = strings,
                 onActionClick = onRequestInstall
             )
 
@@ -1026,10 +1156,11 @@ private fun PermissionsCard(
 
             PermissionCheckRow(
                 icon = Icons.Default.BatteryChargingFull,
-                title = "Abaikan Pengoptimuman Bateri",
-                description = "Pilihan (disyorkan) supaya sistem tidak melengahkan jadual penggera atau muat turun semasa skrin padam.",
+                title = strings.permBatteryTitle,
+                description = strings.permBatteryDesc,
                 isGranted = status.isBatteryOptimizationIgnored,
                 isOptional = true,
+                strings = strings,
                 onActionClick = onRequestBattery
             )
         }
@@ -1043,6 +1174,7 @@ private fun PermissionCheckRow(
     description: String,
     isGranted: Boolean,
     isOptional: Boolean,
+    strings: LocalizedStrings,
     onActionClick: () -> Unit
 ) {
     val statusColor = when {
@@ -1051,9 +1183,9 @@ private fun PermissionCheckRow(
         else -> RoseGlow
     }
     val statusLabel = when {
-        isGranted -> "Aktif"
-        isOptional -> "Pilihan"
-        else -> "Diperlukan"
+        isGranted -> strings.permStatusGranted
+        isOptional -> strings.permStatusOptional
+        else -> strings.permStatusRequired
     }
 
     Row(
@@ -1108,7 +1240,7 @@ private fun PermissionCheckRow(
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
         ) {
             Text(
-                text = if (isGranted) "Semak" else "Aktifkan",
+                text = if (isGranted) strings.btnCheck else strings.btnEnable,
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                 color = if (isGranted) TextSecondary else NeonCyan
             )

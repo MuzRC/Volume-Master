@@ -36,6 +36,7 @@ Arahan ini dilarang dipadam.
 │           │           └── volumemaster
 │           │               ├── MainActivity.kt
 │           │               ├── data
+│           │               │   ├── AppStrings.kt
 │           │               │   ├── PermissionHelper.kt
 │           │               │   ├── VolumeModels.kt
 │           │               │   └── VolumeRepository.kt
@@ -98,8 +99,8 @@ Arahan ini dilarang dipadam.
 ├── settings.gradle.kts
 └── version.json
 
-27 directories, 52 files
-(Nota perubahan struktur: PANDUAN_HANDOFF_AI.txt ditambah di root repositori.)
+27 directories, 53 files
+(Nota perubahan struktur: PANDUAN_HANDOFF_AI.txt ditambah di root repositori; app/src/main/java/com/musa/volumemaster/data/AppStrings.kt ditambah untuk sokongan dwibahasa BM & English.)
 
 ========================================================================
 REKOD SENARAI KERJA
@@ -108,19 +109,23 @@ REKOD SENARAI KERJA
 1. SUDAH DILAKSANAKAN:
 - Menyediakan arahan clone repositori MuzRC/Volume-Master ke Termux.
 - Merekod 8 peraturan kekal dan mengunci struktur projek daripada output tree.
-- Menjalankan semakan penuh Peraturan 8 merentasi 15 fail projek (modul updater, UI tetapan, ViewModel, MainActivity, PermissionHelper, AndroidManifest, file_paths, Gradle, version.json, dan workflow GitHub Actions).
-- Menjana pakej pembaikan penuh modul updater dalam VolumeMaster_Updater_Lengkap.zip (7 fail kod/konfigurasi + PANDUAN_HANDOFF_AI.txt).
-- Memperbaiki .github/workflows/volumemaster.yml mengikut contoh build-apk.yml dan dibungkus dalam VolumeMaster_Workflow_AutoRun.zip (+ PANDUAN_HANDOFF_AI.txt):
-  * Tambah trigger push ke branch main (di samping workflow_dispatch) supaya workflow berjalan automatik selepas setiap push dari Termux.
-  * Tambah syarat if untuk menghalang gelung tanpa henti daripada github-actions[bot] dan commit bertanda [skip ci].
-  * Tambah blok concurrency supaya binaan berturutan beratur dengan selamat tanpa mengganggu penerbitan Release.
-  * Kemas kini semakan tag kepada git describe --tags --match "v*" --abbrev=0 dan bersihkan tag [build-apk], [build-patch], [skip ci] daripada release notes.
-  * Kekalkan konfigurasi khusus VolumeMaster (JDK 17, Gradle 9.3.1, tanpa langkah Rust, skema version.json lengkap dengan size & sha256, serta sandaran GitHub API).
+- Menjalankan semakan penuh Peraturan 8 merentasi 15 fail projek dan menjana pakej pembaikan modul updater (VolumeMaster_Updater_Lengkap.zip).
+- Memperbaiki .github/workflows/volumemaster.yml untuk auto-run selepas push dari Termux (VolumeMaster_Workflow_AutoRun.zip).
+- Menambah fungsi dwibahasa penuh (Bahasa Melayu & English) dengan penukaran serta-merta dan simpanan kekal dalam SharedPreferences melalui pakej VolumeMaster_Dwibahasa_Lengkap.zip (10 fail Kotlin + PANDUAN_HANDOFF_AI.txt):
+  * app/src/main/java/com/musa/volumemaster/data/AppStrings.kt (baharu) — enum AppLanguage (BM/EN), AppLanguageStore (SharedPreferences + StateFlow), dan kamus lengkap LocalizedStrings / AppStrings untuk UI, ViewModel, Jadual Penggera, dan Updater.
+  * app/src/main/java/com/musa/volumemaster/data/VolumeModels.kt — kaedah localizedTitle/localizedLabel untuk saluran audio, mod deringan, dan preset.
+  * app/src/main/java/com/musa/volumemaster/scheduler/AlarmScheduleConfig.kt — ringkasan hari dan label pendek hari dwibahasa.
+  * app/src/main/java/com/musa/volumemaster/scheduler/AlarmScheduleManager.kt — notifikasi & saluran notifikasi jadual penggera dwibahasa (membaca bahasa pilihan dari SharedPreferences walau di latar belakang).
+  * app/src/main/java/com/musa/volumemaster/updater/UpdateChecker.kt — mesej ralat semakan kemaskini dwibahasa.
+  * app/src/main/java/com/musa/volumemaster/updater/ApkUpdateService.kt — mengekalkan semua pembaikan anti-freeze/skrin-off/resume serta menyokong notifikasi dan mesej ralat dwibahasa.
+  * app/src/main/java/com/musa/volumemaster/ui/VolumeViewModel.kt — mengekalkan semua pembaikan updater serta menambah state appLanguage, setAppLanguage(), dan mesej snackbar dwibahasa.
+  * app/src/main/java/com/musa/volumemaster/ui/VolumeMainScreen.kt — papan pemuka saluran, bar navigasi, mod deringan, dan butang pantas dwibahasa.
+  * app/src/main/java/com/musa/volumemaster/ui/VolumeSettingsScreen.kt — skrin konfigurasi profil dwibahasa.
+  * app/src/main/java/com/musa/volumemaster/ui/AppSettingsScreen.kt — kad penukar bahasa (Bahasa / Language) di bahagian atas tab Tetapan serta terjemahan penuh jadual penggera, kemaskini aplikasi, dan semakan kebenaran.
 
 2. SEDANG DILAKSANAKAN:
-- Menunggu pengguna menyahmampat VolumeMaster_Workflow_AutoRun.zip ke dalam ~/Volume-Master dan menolak (push) perubahan ke GitHub melalui Termux untuk menguji pencetusan auto-run workflow.
+- Menunggu pengguna menyahmampat VolumeMaster_Dwibahasa_Lengkap.zip ke dalam ~/Volume-Master dan menolak (push) ke GitHub melalui Termux.
 
 3. DALAM PERANCANGAN:
-- Mengesahkan workflow GitHub Actions berjalan automatik selepas push dan menghasilkan APK Release + kemaskini version.json tanpa ralat.
-- Ujian peranti sebenar untuk modul updater (butang update manual, muat turun skrin off, auto-install, dan bebas install freeze).
-- Penambahbaikan atau ciri baharu seterusnya mengikut arahan pengguna.
+- Mengesahkan workflow GitHub Actions auto-run selepas push dan membina Release APK tanpa ralat kompilasi.
+- Ujian pada peranti sebenar: tukar Bahasa Melayu <-> English (semak semua tab, snackbar, notifikasi penggera, dan notifikasi/status kemaskini) serta ujian modul updater.

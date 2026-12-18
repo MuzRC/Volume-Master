@@ -39,7 +39,15 @@ enum class StreamCategory(
         streamType = AudioManager.STREAM_VOICE_CALL,
         title = "Panggilan",
         accentColor = StreamCallColor
-    )
+    );
+
+    fun localizedTitle(strings: LocalizedStrings): String = when (this) {
+        MEDIA -> strings.streamMedia
+        RING -> strings.streamRing
+        NOTIFICATION -> strings.streamNotification
+        ALARM -> strings.streamAlarm
+        CALL -> strings.streamCall
+    }
 }
 
 // State Paras Volume Semasa untuk Setiap Saluran
@@ -67,14 +75,26 @@ data class StreamVolumeState(
 enum class RingerModeType(val modeValue: Int, val label: String) {
     NORMAL(AudioManager.RINGER_MODE_NORMAL, "Normal"),
     VIBRATE(AudioManager.RINGER_MODE_VIBRATE, "Getar"),
-    SILENT(AudioManager.RINGER_MODE_SILENT, "Senyap")
+    SILENT(AudioManager.RINGER_MODE_SILENT, "Senyap");
+
+    fun localizedLabel(strings: LocalizedStrings): String = when (this) {
+        NORMAL -> strings.ringerNormal
+        VIBRATE -> strings.ringerVibrate
+        SILENT -> strings.ringerSilent
+    }
 }
 
 // 3 Jenis Preset 1-Tap
 enum class PresetType(val label: String) {
     SILENT("Senyap"),
     MEDIUM("Sederhana"),
-    LOUD("Nyaring")
+    LOUD("Nyaring");
+
+    fun localizedLabel(strings: LocalizedStrings): String = when (this) {
+        SILENT -> strings.presetSilent
+        MEDIUM -> strings.presetMedium
+        LOUD -> strings.presetLoud
+    }
 }
 
 // Konfigurasi Peratusan Setiap Preset (Nilai default yang boleh diubah di tetapan)

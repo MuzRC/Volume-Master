@@ -63,6 +63,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.musa.volumemaster.data.AppStrings
+import com.musa.volumemaster.data.LocalizedStrings
 import com.musa.volumemaster.data.PresetType
 import com.musa.volumemaster.data.RingerModeType
 import com.musa.volumemaster.data.StreamCategory
@@ -89,6 +91,7 @@ fun VolumeMainScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val strings = AppStrings.of(uiState.appLanguage)
 
     val showSettingsBadge = updateState is UpdateState.UpdateAvailable ||
         updateState is UpdateState.ReadyToInstall ||
@@ -114,11 +117,11 @@ fun VolumeMainScreen(
                     selected = uiState.activeTab == 0,
                     onClick = { viewModel.selectTab(0) },
                     icon = {
-                        Icon(imageVector = Icons.Default.Equalizer, contentDescription = "Saluran")
+                        Icon(imageVector = Icons.Default.Equalizer, contentDescription = strings.tabChannels)
                     },
                     label = {
                         Text(
-                            text = "Saluran",
+                            text = strings.tabChannels,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             softWrap = false,
@@ -137,11 +140,11 @@ fun VolumeMainScreen(
                     selected = uiState.activeTab == 1,
                     onClick = { viewModel.selectTab(1) },
                     icon = {
-                        Icon(imageVector = Icons.Default.Tune, contentDescription = "Profil")
+                        Icon(imageVector = Icons.Default.Tune, contentDescription = strings.tabProfiles)
                     },
                     label = {
                         Text(
-                            text = "Profil",
+                            text = strings.tabProfiles,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             softWrap = false,
@@ -176,12 +179,12 @@ fun VolumeMainScreen(
                                 }
                             }
                         ) {
-                            Icon(imageVector = Icons.Default.Settings, contentDescription = "Tetapan")
+                            Icon(imageVector = Icons.Default.Settings, contentDescription = strings.tabSettings)
                         }
                     },
                     label = {
                         Text(
-                            text = "Tetapan",
+                            text = strings.tabSettings,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             softWrap = false,
@@ -239,7 +242,7 @@ fun VolumeMainScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Volume Master",
+                                    text = strings.appTitle,
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                     color = TextPrimary
                                 )
@@ -274,7 +277,7 @@ fun VolumeMainScreen(
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
-                                        text = uiState.currentRingerMode.label,
+                                        text = uiState.currentRingerMode.localizedLabel(strings),
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                         color = color
                                     )
@@ -287,7 +290,7 @@ fun VolumeMainScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             PresetQuickButton(
-                                title = "Senyap",
+                                title = PresetType.SILENT.localizedLabel(strings),
                                 icon = Icons.Default.NotificationsOff,
                                 accentColor = RoseGlow,
                                 isSelected = uiState.activePresetType == PresetType.SILENT,
@@ -295,7 +298,7 @@ fun VolumeMainScreen(
                                 onClick = { viewModel.applyPreset(PresetType.SILENT) }
                             )
                             PresetQuickButton(
-                                title = "Sederhana",
+                                title = PresetType.MEDIUM.localizedLabel(strings),
                                 icon = Icons.Default.VolumeDown,
                                 accentColor = IndigoGlow,
                                 isSelected = uiState.activePresetType == PresetType.MEDIUM,
@@ -303,7 +306,7 @@ fun VolumeMainScreen(
                                 onClick = { viewModel.applyPreset(PresetType.MEDIUM) }
                             )
                             PresetQuickButton(
-                                title = "Nyaring",
+                                title = PresetType.LOUD.localizedLabel(strings),
                                 icon = Icons.Default.VolumeUp,
                                 accentColor = NeonCyan,
                                 isSelected = uiState.activePresetType == PresetType.LOUD,
@@ -328,6 +331,7 @@ fun VolumeMainScreen(
                                 uiState.streamStates.forEach { streamState ->
                                     CompactVolumeRow(
                                         streamState = streamState,
+                                        strings = strings,
                                         onVolumeChanged = { viewModel.setStreamVolume(streamState.category, it) },
                                         onToggleMute = { viewModel.toggleStreamMute(streamState.category) }
                                     )
@@ -343,6 +347,7 @@ fun VolumeMainScreen(
                     // TAB 1: KONFIGURASI PROFIL BUNYI
                     VolumeSettingsScreen(
                         presetConfig = uiState.presetConfig,
+                        strings = strings,
                         onPreviewConfig = { viewModel.previewPresetConfig(it) },
                         onCommitConfig = { viewModel.commitPresetConfig() },
                         onResetConfig = { viewModel.resetPresetConfig() }
@@ -350,12 +355,15 @@ fun VolumeMainScreen(
                 }
 
                 else -> {
-                    // TAB 2: TETAPAN (JADUAL PENGGERA, KEMASKINI & SEMAKAN KEBENARAN)
+                    // TAB 2: TETAPAN (BAHASA, JADUAL PENGGERA, KEMASKINI & SEMAKAN KEBENARAN)
                     AppSettingsScreen(
+                        appLanguage = uiState.appLanguage,
+                        strings = strings,
                         permissionStatus = uiState.permissionStatus,
                         updateState = updateState,
                         alarmScheduleConfig = uiState.alarmScheduleConfig,
                         isAlarmBoostActive = uiState.isAlarmBoostActive,
+                        onSelectLanguage = { viewModel.setAppLanguage(it) },
                         onToggleAlarmSchedule = { viewModel.toggleAlarmSchedule(it) },
                         onUpdateAlarmStartTime = { h, m -> viewModel.updateAlarmStartTime(h, m) },
                         onUpdateAlarmEndTime = { h, m -> viewModel.updateAlarmEndTime(h, m) },
@@ -375,10 +383,12 @@ fun VolumeMainScreen(
 @Composable
 private fun CompactVolumeRow(
     streamState: StreamVolumeState,
+    strings: LocalizedStrings,
     onVolumeChanged: (Int) -> Unit,
     onToggleMute: () -> Unit
 ) {
     val category = streamState.category
+    val categoryTitle = category.localizedTitle(strings)
     val isMuted = streamState.isEffectivelyMuted
     val activeColor = if (isMuted) RoseGlow else category.accentColor
 
@@ -399,7 +409,7 @@ private fun CompactVolumeRow(
         ) {
             Icon(
                 imageVector = if (isMuted) Icons.Default.VolumeMute else getCategoryIcon(category),
-                contentDescription = category.title,
+                contentDescription = categoryTitle,
                 tint = activeColor,
                 modifier = Modifier.size(18.dp)
             )
@@ -408,13 +418,13 @@ private fun CompactVolumeRow(
         Spacer(modifier = Modifier.width(10.dp))
 
         Text(
-            text = category.title,
+            text = categoryTitle,
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
             color = TextPrimary,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.width(76.dp)
+            modifier = Modifier.width(86.dp)
         )
 
         Slider(

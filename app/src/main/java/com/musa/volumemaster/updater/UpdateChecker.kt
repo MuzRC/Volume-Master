@@ -1,6 +1,9 @@
 package com.musa.volumemaster.updater
 
 import com.musa.volumemaster.BuildConfig
+import com.musa.volumemaster.data.AppLanguage
+import com.musa.volumemaster.data.AppStrings
+import com.musa.volumemaster.data.LocalizedStrings
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -19,7 +22,9 @@ object UpdateChecker {
         data class Failure(val message: String) : CheckResult
     }
 
-    fun checkLatestVersion(): CheckResult {
+    fun checkLatestVersion(
+        strings: LocalizedStrings = AppStrings.of(AppLanguage.BM)
+    ): CheckResult {
         var connection: HttpURLConnection? = null
         return try {
             val urlWithBust = "$VERSION_JSON_URL?t=${System.currentTimeMillis()}"
@@ -34,12 +39,10 @@ object UpdateChecker {
 
             val code = connection.responseCode
             if (code == HttpURLConnection.HTTP_NOT_FOUND) {
-                return CheckResult.Failure(
-                    "Fail version.json belum ditemui di GitHub. Jalankan build release pertama dahulu."
-                )
+                return CheckResult.Failure(strings.errVersionJsonNotFound)
             }
             if (code !in 200..299) {
-                return CheckResult.Failure("Pelayan GitHub memulangkan kod ralat HTTP $code.")
+                return CheckResult.Failure(strings.errGithubHttp(code))
             }
 
             val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -61,7 +64,7 @@ object UpdateChecker {
             val updatedAt = json.optString("updatedAt", "").trim()
 
             if (apkUrl.isBlank() || !apkUrl.startsWith("https://")) {
-                return CheckResult.Failure("Pautan muat turun APK dalam version.json tidak sah.")
+                return CheckResult.Failure(strings.errInvalidApkUrl)
             }
 
             val release = UpdateReleaseInfo(
@@ -90,9 +93,9 @@ object UpdateChecker {
                 )
             }
         } catch (_: IOException) {
-            CheckResult.Failure("Gagal berhubung dengan GitHub. Semak sambungan internet anda.")
+            CheckResult.Failure(strings.errGithubConnection)
         } catch (e: Exception) {
-            CheckResult.Failure("Gagal membaca maklumat kemaskini: ${e.localizedMessage ?: "ralat tidak diketahui"}")
+            CheckResult.Failure(strings.errReadUpdateInfo(e.localizedMessage))
         } finally {
             connection?.disconnect()
         }

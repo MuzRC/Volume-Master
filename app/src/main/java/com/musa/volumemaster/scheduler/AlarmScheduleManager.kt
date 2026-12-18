@@ -15,6 +15,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.musa.volumemaster.MainActivity
 import com.musa.volumemaster.R
+import com.musa.volumemaster.data.AppStrings
 import com.musa.volumemaster.data.StreamCategory
 import com.musa.volumemaster.data.VolumeRepository
 import java.util.Calendar
@@ -151,6 +152,10 @@ object AlarmScheduleManager {
         }
     }
 
+    fun refreshNotificationChannelLanguage(context: Context) {
+        ensureNotificationChannel(context)
+    }
+
     private fun applyFullAlarmVolume(
         context: Context,
         store: AlarmScheduleStore,
@@ -174,11 +179,12 @@ object AlarmScheduleManager {
                 windowEndMs = window.endMillis
             )
             if (postNotification) {
+                val strings = AppStrings.fromContext(context)
                 val origPercent = computePercent(volumeToRemember, beforeState.minVolume, beforeState.maxVolume)
                 postScheduleNotification(
                     context = context,
-                    title = "Penggera Auto Penuh (100%)",
-                    message = "Kelantangan penggera dinaikkan ke 100% (asal $origPercent%). Akan dikembalikan sekitar ${config.endTimeFormatted}."
+                    title = strings.notifAlarmBoostTitle,
+                    message = strings.notifAlarmBoostBody(origPercent, config.endTimeFormatted)
                 )
             }
         } else {
@@ -205,10 +211,11 @@ object AlarmScheduleManager {
         store.clearBoostState()
 
         if (postNotification && savedVolume >= 0) {
+            val strings = AppStrings.fromContext(context)
             postScheduleNotification(
                 context = context,
-                title = "Penggera Dikembalikan ($restoredPercent%)",
-                message = "Jadual tamat. Kelantangan penggera dikembalikan ke paras asal ($restoredPercent%)."
+                title = strings.notifAlarmRestoredTitle(restoredPercent),
+                message = strings.notifAlarmRestoredBody(restoredPercent)
             )
         }
     }
@@ -271,7 +278,6 @@ object AlarmScheduleManager {
         val todayDow = todayStart.get(Calendar.DAY_OF_WEEK)
 
         return if (!config.isOvernight) {
-            // Tetingkap hari sama (cth. 17:00 – 23:00)
             val todayEnd = calendarAt(nowMillis, 0, config.endHour, config.endMinute)
             if (todayDow in config.selectedDays &&
                 nowMillis >= todayStart.timeInMillis &&
@@ -282,7 +288,6 @@ object AlarmScheduleManager {
                 null
             }
         } else {
-            // Tetingkap rentas tengah malam (cth. 17:00 – 07:00 esok)
             if (todayDow in config.selectedDays && nowMillis >= todayStart.timeInMillis) {
                 val tomorrowEnd = calendarAt(nowMillis, 1, config.endHour, config.endMinute)
                 ActiveWindow(todayStart.timeInMillis, tomorrowEnd.timeInMillis)
@@ -337,12 +342,13 @@ object AlarmScheduleManager {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                 ?: return
+            val strings = AppStrings.fromContext(context)
             val channel = NotificationChannel(
                 CHANNEL_SCHEDULE,
-                "Jadual Penggera Auto",
+                strings.notifScheduleChannelName,
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Memaklumkan apabila kelantangan penggera dinaikkan ke 100% atau dikembalikan."
+                description = strings.notifScheduleChannelDesc
             }
             manager.createNotificationChannel(channel)
         }
