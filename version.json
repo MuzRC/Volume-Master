@@ -1,12 +1,12 @@
 {
-  "versionCode": 49,
-  "versionName": "1.0.49",
-  "latestVersion": "1.0.49",
-  "fileName": "VolumeMaster-v1.0.49-signed.apk",
-  "apkUrl": "https://github.com/MuzRC/Volume-Master/releases/download/v1.0.49/VolumeMaster-v1.0.49-signed.apk",
-  "downloadUrl": "https://github.com/MuzRC/Volume-Master/releases/download/v1.0.49/VolumeMaster-v1.0.49-signed.apk",
-  "size": 1133963,
-  "sha256": "59fa46c3c6218dd52baa2b615d956f6ff3ec3736b351d91e560770d40e7c282f",
-  "releaseNotes": "- Membuang ciri senyap automatik aplikasi yang tidak lagi diperlukan untuk pengalaman penggunaan yang lebih kemas.\n- Mengemas kini aplikasi ke versi terkini (v1.0.44) dengan pelbagai penambahbaikan prestasi.",
-  "updatedAt": "2026-12-02"
+  "versionCode": 52,
+  "versionName": "1.0.52",
+  "latestVersion": "1.0.52",
+  "fileName": "VolumeMaster-v1.0.52-signed.apk",
+  "apkUrl": "https://github.com/MuzRC/Volume-Master/releases/download/v1.0.52/VolumeMaster-v1.0.52-signed.apk",
+  "downloadUrl": "https://github.com/MuzRC/Volume-Master/releases/download/v1.0.52/VolumeMaster-v1.0.52-signed.apk",
+  "size": 1150347,
+  "sha256": "4230be999d6aacf1916985073a52bc1621564a1416312ee2d143e351f9122f3d",
+  "releaseNotes": "- Penambahbaikan pada proses muat turun kemas kini agar tidak tergendala walaupun skrin telefon ditutup.\n- Mengatasi masalah aplikasi terhenti (freeze) semasa proses memasang kemas kini.\n- Memastikan proses pemasangan kemas kini automatik berjalan dengan lebih lancar dan stabil.",
+  "updatedAt": "2026-12-18"
 }
