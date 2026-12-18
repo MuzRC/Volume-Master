@@ -16,6 +16,8 @@ import androidx.core.content.ContextCompat
 import com.musa.volumemaster.ui.VolumeMainScreen
 import com.musa.volumemaster.ui.VolumeViewModel
 import com.musa.volumemaster.ui.theme.VolumeMasterTheme
+import com.musa.volumemaster.updater.ApkUpdateService
+import com.musa.volumemaster.updater.UpdateStateHolder
 
 class MainActivity : ComponentActivity() {
 
@@ -58,6 +60,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        UpdateStateHolder.setAppInForeground(true)
         if (!isReceiverRegistered) {
             val filter = IntentFilter().apply {
                 addAction(ACTION_VOLUME_CHANGED)
@@ -76,11 +79,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        UpdateStateHolder.setAppInForeground(true)
         viewModel.refreshPermissionStatus()
         viewModel.tryPendingAutoInstall()
     }
 
     override fun onStop() {
+        UpdateStateHolder.setAppInForeground(false)
         super.onStop()
         if (isReceiverRegistered) {
             try {
@@ -99,8 +104,10 @@ class MainActivity : ComponentActivity() {
             intent.removeExtra(EXTRA_OPEN_SETTINGS_TAB)
         }
         if (intent.getBooleanExtra(EXTRA_AUTO_INSTALL_APK, false)) {
-            viewModel.requestAutoInstallFromNotification()
+            val readyApkPath = intent.getStringExtra(ApkUpdateService.EXTRA_READY_APK_PATH)
+            viewModel.requestAutoInstallFromNotification(readyApkPath)
             intent.removeExtra(EXTRA_AUTO_INSTALL_APK)
+            intent.removeExtra(ApkUpdateService.EXTRA_READY_APK_PATH)
         }
     }
 

@@ -1,0 +1,127 @@
+========================================================================
+PANDUAN HANDOFF AI — PROJEK VOLUME-MASTER (MuzRC/Volume-Master)
+Tarikh Kemaskini Terakhir: 2026-12-18
+========================================================================
+
+[PERATURAN KEKAL — ARAHAN INI DILARANG DIPADAM]
+1. Jana kod penuh untuk fail yang perlu diperbaiki dan simpan ke dalam folder zip sekali dengan laluan fail.
+2. Hanya bagi link download zip dalam chat dan jangan tunjuk kod. Fail panduan AI teks juga perlu dikemaskini setiap kali fail zip dijana.
+3. Jangan jana kod tanpa arahan.
+4. Bagi arahan termux git pull, rebase dan git push supaya tiada error masa push fail melalui termux.
+5. Sentiasa semak fail yang diperlukan dan minta pengguna bagi fail jika tiada dengan memberikan arahan termux salin fail ke folder download telefon.
+6. Jika kerja jana fail terlalu panjang sentiasa guna cara jana berfasa dan maklumkan kepada pengguna, semasa kerja berfasa jangan jana fail dari fasa sebelumnya kecuali jika ada fail perlu diubah.
+7. Sentiasa rekod senarai kerja yang sdh dilaksanakan, yang sedang dilaksanakan dan yang dalam perancangan untuk dilaksanakan.
+8. Semak jika app aq ada butang update manual dalam app yang download update terus menerus walau skrin off dan auto install update selepas download dan elakkan install freeze.
+
+Arahan ini dilarang dipadam.
+
+========================================================================
+[STRUKTUR FAIL DIKUNCI — TIDAK BOLEH DIPADAM / DIUBAH OLEH AI KECUALI JIKA ADA FAIL YANG DIPADAM ATAU DIUBAH]
+========================================================================
+.
+├── .github
+│   └── workflows
+│       └── volumemaster.yml
+├── .gitignore
+├── PANDUAN_HANDOFF_AI.txt
+├── app
+│   ├── build.gradle.kts
+│   ├── proguard-rules.pro
+│   └── src
+│       └── main
+│           ├── AndroidManifest.xml
+│           ├── java
+│           │   └── com
+│           │       └── musa
+│           │           └── volumemaster
+│           │               ├── MainActivity.kt
+│           │               ├── data
+│           │               │   ├── PermissionHelper.kt
+│           │               │   ├── VolumeModels.kt
+│           │               │   └── VolumeRepository.kt
+│           │               ├── scheduler
+│           │               │   ├── AlarmScheduleBootReceiver.kt
+│           │               │   ├── AlarmScheduleConfig.kt
+│           │               │   ├── AlarmScheduleManager.kt
+│           │               │   ├── AlarmScheduleReceiver.kt
+│           │               │   └── AlarmScheduleStore.kt
+│           │               ├── ui
+│           │               │   ├── AppSettingsScreen.kt
+│           │               │   ├── VolumeMainScreen.kt
+│           │               │   ├── VolumeSettingsScreen.kt
+│           │               │   ├── VolumeViewModel.kt
+│           │               │   └── theme
+│           │               │       ├── Color.kt
+│           │               │       ├── Theme.kt
+│           │               │       └── Type.kt
+│           │               └── updater
+│           │                   ├── ApkInstaller.kt
+│           │                   ├── ApkUpdateService.kt
+│           │                   ├── UpdateChecker.kt
+│           │                   ├── UpdateModels.kt
+│           │                   └── UpdateStateHolder.kt
+│           └── res
+│               ├── drawable
+│               │   ├── ic_launcher_background.xml
+│               │   └── ic_launcher_foreground.xml
+│               ├── mipmap-anydpi-v26
+│               │   ├── ic_launcher.xml
+│               │   └── ic_launcher_round.xml
+│               ├── mipmap-hdpi
+│               │   ├── ic_launcher.png
+│               │   └── ic_launcher_round.png
+│               ├── mipmap-mdpi
+│               │   ├── ic_launcher.png
+│               │   └── ic_launcher_round.png
+│               ├── mipmap-xhdpi
+│               │   ├── ic_launcher.png
+│               │   └── ic_launcher_round.png
+│               ├── mipmap-xxhdpi
+│               │   ├── ic_launcher.png
+│               │   └── ic_launcher_round.png
+│               ├── mipmap-xxxhdpi
+│               │   ├── ic_launcher.png
+│               │   └── ic_launcher_round.png
+│               ├── values
+│               │   ├── strings.xml
+│               │   └── themes.xml
+│               └── xml
+│                   ├── backup_rules.xml
+│                   ├── data_extraction_rules.xml
+│                   └── file_paths.xml
+├── build.gradle.kts
+├── gradle
+│   ├── libs.versions.toml
+│   └── wrapper
+│       └── gradle-wrapper.properties
+├── gradle.properties
+├── settings.gradle.kts
+└── version.json
+
+27 directories, 52 files
+(Nota perubahan struktur: PANDUAN_HANDOFF_AI.txt ditambah di root repositori.)
+
+========================================================================
+REKOD SENARAI KERJA
+========================================================================
+
+1. SUDAH DILAKSANAKAN:
+- Menyediakan arahan clone repositori MuzRC/Volume-Master ke Termux.
+- Merekod 8 peraturan kekal dan mengunci struktur projek daripada output tree.
+- Menjalankan semakan penuh Peraturan 8 merentasi 15 fail projek (modul updater, UI tetapan, ViewModel, MainActivity, PermissionHelper, AndroidManifest, file_paths, Gradle, version.json, dan workflow GitHub Actions).
+- Menjana pakej pembaikan penuh bersepadu dalam VolumeMaster_Updater_Lengkap.zip (7 fail kod/konfigurasi + PANDUAN_HANDOFF_AI.txt):
+  * app/src/main/AndroidManifest.xml — tambah ACCESS_NETWORK_STATE dan ACCESS_WIFI_STATE.
+  * app/src/main/res/xml/file_paths.xml — tambah <files-path> untuk folder filesDir/updates (kekalkan <cache-path> untuk keserasian).
+  * app/src/main/java/com/musa/volumemaster/updater/UpdateStateHolder.kt — simpan status ReadyToInstall secara kekal dalam SharedPreferences, jejak status foreground aplikasi, auto-bersih APK lama selepas kemaskini berjaya, dan tambah cooldown anti-pelancaran berganda.
+  * app/src/main/java/com/musa/volumemaster/updater/ApkInstaller.kt — sahkan PackageArchiveInfo & padanan packageName sebelum pemasangan, tambah ClipData URI, dan lancarkan pemasang di Main Thread dengan kawalan cooldown.
+  * app/src/main/java/com/musa/volumemaster/updater/ApkUpdateService.kt — tambah WifiLock, sokongan HTTP Range resume + auto-retry (3 cubaan), simpan APK di filesDir/updates, flush & fsync fail sebelum pengesahan SHA-256, hadkan kadar notifikasi (>= 800ms) untuk elak SystemUI throttle/freeze, lepaskan WakeLock/WifiLock/ForegroundService sebelum buka PackageInstaller, serta simpan laluan APK dalam notifikasi & SharedPreferences.
+  * app/src/main/java/com/musa/volumemaster/MainActivity.kt — jejak status foreground (onStart/onResume/onStop) dan baca laluan APK daripada intent notifikasi untuk auto-install walaupun proses aplikasi baru dihidupkan semula.
+  * app/src/main/java/com/musa/volumemaster/ui/VolumeViewModel.kt — pulihkan status ReadyToInstall daripada SharedPreferences, betulkan cancelUpdateDownload() supaya selamat tanpa ralat servis latar belakang, tambah kelewatan ringan (250ms) selepas onResume untuk elak install freeze, dan buka terus tetapan izin pasang jika pengguna ketuk notifikasi tanpa kebenaran aktif.
+
+2. SEDANG DILAKSANAKAN:
+- Menunggu pengguna menyahmampat VolumeMaster_Updater_Lengkap.zip ke dalam ~/Volume-Master dan menolak (push) perubahan ke GitHub melalui Termux.
+
+3. DALAM PERANCANGAN:
+- Menjalankan workflow GitHub Actions (Build VolumeMaster Release APK) untuk mengesahkan binaan release berjaya tanpa ralat kompilasi.
+- Ujian peranti sebenar: semak butang update manual, muat turun berterusan semasa skrin padam (Wi-Fi & data mudah alih), auto-install selepas muat turun, dan pastikan tiada install freeze.
+- Sebarang penambahbaikan atau ciri baharu seterusnya mengikut arahan pengguna.

@@ -54,6 +54,7 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
     val updateState: StateFlow<UpdateState> = UpdateStateHolder.state
 
     private var lastPresetAppliedAtMs: Long = 0L
+    private var pendingOpenPermissionFromNotification: Boolean = false
 
     init {
         loadInitialData()
@@ -66,6 +67,8 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
         val config = repository.loadPresetConfig()
         val alarmConfig = alarmScheduleStore.loadConfig()
         val boostActive = alarmScheduleStore.isBoostActive()
+
+        UpdateStateHolder.restoreReadyStateIfValid(appContext)
 
         _uiState.update {
             it.copy(
@@ -423,6 +426,7 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
                     UpdateStateHolder.setState(UpdateState.UpdateAvailable(result.release))
                 }
                 is UpdateChecker.CheckResult.AlreadyLatest -> {
+                    UpdateStateHolder.clearPersistedReady(appContext)
                     UpdateStateHolder.setState(
                         UpdateState.UpToDate(result.currentVersion, result.currentCode)
                     )
@@ -459,27 +463,27 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun cancelUpdateDownload() {
-        try {
-            val intent = ApkUpdateService.createCancelIntent(appContext)
-            appContext.startService(intent)
-        } catch (_: Exception) {
-            UpdateStateHolder.setState(UpdateState.Idle)
-        }
+        pendingOpenPermissionFromNotification = false
+        ApkUpdateService.requestCancel(appContext)
         _uiState.update { it.copy(userMessage = "Muat turun kemaskini dibatalkan.") }
     }
 
     fun installDownloadedApk() {
-        val ready = updateState.value as? UpdateState.ReadyToInstall ?: return
+        val ready = (updateState.value as? UpdateState.ReadyToInstall)
+            ?: UpdateStateHolder.restoreReadyStateIfValid(appContext)
+            ?: return
+
         val apkFile = File(ready.apkFilePath)
-        if (!apkFile.exists()) {
+        if (!ApkInstaller.isValidApkForApp(appContext, apkFile)) {
+            UpdateStateHolder.clearPersistedReady(appContext)
             UpdateStateHolder.setState(
-                UpdateState.Error("Fail APK tidak lagi ditemui dalam cache. Sila muat turun semula.", ready.release)
+                UpdateState.Error("Fail APK tidak lagi ditemui atau tidak sah. Sila muat turun semula.", ready.release)
             )
             return
         }
 
         if (!ApkInstaller.canRequestPackageInstalls(appContext)) {
-            UpdateStateHolder.markPendingAutoInstall(true)
+            UpdateStateHolder.updatePersistedPendingAutoInstall(appContext, true)
             _uiState.update {
                 it.copy(userMessage = "Benarkan 'Pasang Aplikasi' dahulu. Pemasangan akan dibuka automatik selepas kembali.")
             }
@@ -487,35 +491,92 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
 
-        UpdateStateHolder.markPendingAutoInstall(false)
-        val launched = ApkInstaller.launchInstaller(appContext, apkFile)
-        if (!launched) {
-            _uiState.update {
-                it.copy(userMessage = "Gagal membuka tetingkap pemasangan APK.")
+        pendingOpenPermissionFromNotification = false
+        UpdateStateHolder.updatePersistedPendingAutoInstall(appContext, false)
+        ApkInstaller.launchInstallerOnMainThread(
+            context = appContext,
+            apkFile = apkFile,
+            delayMs = 0L
+        ) { result ->
+            when (result) {
+                ApkInstaller.LaunchResult.LAUNCHED,
+                ApkInstaller.LaunchResult.THROTTLED -> Unit
+
+                ApkInstaller.LaunchResult.PERMISSION_REQUIRED -> {
+                    UpdateStateHolder.updatePersistedPendingAutoInstall(appContext, true)
+                    _uiState.update {
+                        it.copy(userMessage = "Benarkan 'Pasang Aplikasi' dahulu. Pemasangan akan dibuka automatik selepas kembali.")
+                    }
+                    PermissionHelper.openInstallUnknownAppsSettings(appContext)
+                }
+
+                ApkInstaller.LaunchResult.INVALID_APK -> {
+                    UpdateStateHolder.clearPersistedReady(appContext)
+                    UpdateStateHolder.setState(
+                        UpdateState.Error("Fail APK tidak sah atau rosak. Sila muat turun semula.", ready.release)
+                    )
+                }
+
+                ApkInstaller.LaunchResult.FAILED -> {
+                    _uiState.update {
+                        it.copy(userMessage = "Gagal membuka tetingkap pemasangan APK.")
+                    }
+                }
             }
         }
     }
 
-    fun requestAutoInstallFromNotification() {
-        if (updateState.value is UpdateState.ReadyToInstall) {
-            UpdateStateHolder.markPendingAutoInstall(true)
+    fun requestAutoInstallFromNotification(apkFilePath: String? = null) {
+        val ready = UpdateStateHolder.restoreReadyStateIfValid(
+            context = appContext,
+            overrideApkPath = apkFilePath,
+            forceAutoInstall = true
+        )
+        if (ready != null) {
+            pendingOpenPermissionFromNotification = true
         }
     }
 
     fun tryPendingAutoInstall() {
-        val ready = updateState.value as? UpdateState.ReadyToInstall ?: return
+        val ready = UpdateStateHolder.restoreReadyStateIfValid(appContext) ?: return
         if (!UpdateStateHolder.hasPendingAutoInstall()) return
 
         val apkFile = File(ready.apkFilePath)
-        if (!apkFile.exists()) {
-            UpdateStateHolder.consumePendingAutoInstall()
+        if (!ApkInstaller.isValidApkForApp(appContext, apkFile)) {
+            pendingOpenPermissionFromNotification = false
+            UpdateStateHolder.clearPersistedReady(appContext)
+            UpdateStateHolder.setState(
+                UpdateState.Error("Fail APK tidak lagi sah. Sila muat turun semula.", ready.release)
+            )
             return
         }
 
         if (ApkInstaller.canRequestPackageInstalls(appContext)) {
-            if (UpdateStateHolder.consumePendingAutoInstall()) {
-                ApkInstaller.launchInstaller(appContext, apkFile)
+            pendingOpenPermissionFromNotification = false
+            if (UpdateStateHolder.consumePendingAutoInstall(appContext)) {
+                ApkInstaller.launchInstallerOnMainThread(
+                    context = appContext,
+                    apkFile = apkFile,
+                    delayMs = AUTO_INSTALL_RESUME_DELAY_MS
+                ) { result ->
+                    if (result == ApkInstaller.LaunchResult.FAILED) {
+                        _uiState.update {
+                            it.copy(userMessage = "Gagal membuka pemasang automatik. Tekan 'Pasang Sekarang'.")
+                        }
+                    } else if (result == ApkInstaller.LaunchResult.INVALID_APK) {
+                        UpdateStateHolder.clearPersistedReady(appContext)
+                        UpdateStateHolder.setState(
+                            UpdateState.Error("Fail APK tidak sah. Sila muat turun semula.", ready.release)
+                        )
+                    }
+                }
             }
+        } else if (pendingOpenPermissionFromNotification) {
+            pendingOpenPermissionFromNotification = false
+            _uiState.update {
+                it.copy(userMessage = "Benarkan 'Pasang Aplikasi' dahulu. Pemasangan akan dibuka automatik selepas kembali.")
+            }
+            PermissionHelper.openInstallUnknownAppsSettings(appContext)
         }
     }
 
@@ -529,5 +590,6 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
 
     companion object {
         private const val PRESET_BROADCAST_GRACE_MS = 500L
+        private const val AUTO_INSTALL_RESUME_DELAY_MS = 250L
     }
 }
