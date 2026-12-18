@@ -1,12 +1,12 @@
 {
-  "versionCode": 52,
-  "versionName": "1.0.52",
-  "latestVersion": "1.0.52",
-  "fileName": "VolumeMaster-v1.0.52-signed.apk",
-  "apkUrl": "https://github.com/MuzRC/Volume-Master/releases/download/v1.0.52/VolumeMaster-v1.0.52-signed.apk",
-  "downloadUrl": "https://github.com/MuzRC/Volume-Master/releases/download/v1.0.52/VolumeMaster-v1.0.52-signed.apk",
-  "size": 1150347,
-  "sha256": "4230be999d6aacf1916985073a52bc1621564a1416312ee2d143e351f9122f3d",
-  "releaseNotes": "- Penambahbaikan pada proses muat turun kemas kini agar tidak tergendala walaupun skrin telefon ditutup.\n- Mengatasi masalah aplikasi terhenti (freeze) semasa proses memasang kemas kini.\n- Memastikan proses pemasangan kemas kini automatik berjalan dengan lebih lancar dan stabil.",
+  "versionCode": 54,
+  "versionName": "1.0.54",
+  "latestVersion": "1.0.54",
+  "fileName": "VolumeMaster-v1.0.54-signed.apk",
+  "apkUrl": "https://github.com/MuzRC/Volume-Master/releases/download/v1.0.54/VolumeMaster-v1.0.54-signed.apk",
+  "downloadUrl": "https://github.com/MuzRC/Volume-Master/releases/download/v1.0.54/VolumeMaster-v1.0.54-signed.apk",
+  "size": 1166731,
+  "sha256": "3632eec57a53f28aac031e84a77e9f95d80f9c79bec436def15b6c4fa52e72de",
+  "releaseNotes": "- Kini anda boleh memilih untuk menggunakan aplikasi dalam Bahasa Melayu atau Bahasa Inggeris sepenuhnya.\n- Pelbagai penambahbaikan prestasi dan kestabilan aplikasi untuk pengalaman pengguna yang lebih lancar.",
   "updatedAt": "2026-12-18"
 }
